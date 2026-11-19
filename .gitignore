@@ -1,0 +1,23 @@
+.venv/
+.venv-*/
+.venv_backup/
+.runtime/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+.env
+.env.*
+!.env.example
+.DS_Store
+# Không đưa dữ liệu Kaggle hay bản giải nén vào Git.
+/data/*
+!/data/.gitkeep
+/results/*
+!/results/.gitkeep
+/artifacts/
+*.joblib
+*.pkl
+*.pickle
+# holdout.npz và metadata CẦN được chia sẻ; không ignore splits/.
