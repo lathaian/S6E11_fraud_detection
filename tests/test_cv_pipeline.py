@@ -2,12 +2,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from scripts.tune import search_space
 from src.cv import get_folds, load_run, run_cv
 from src.ensemble import blend, evaluate_blends, find_weights, to_rank
 from src.features import FE_NUMERIC_COLUMNS, add_features
 from src.models.logistic import BOOL_FEATURES, CATEGORICAL_FEATURES, NUMERIC_FEATURES
+from src.models.logistic import build_pipeline as build_logistic
 from src.models.logistic_spline import CONTINUOUS_FEATURES, DISCRETE_FEATURES
-from src.registry import MODELS, get_model, resolve_names
+from src.registry import EXTRA_MODELS, MODELS, get_model, resolve_names
 
 CATEGORY_LEVELS = {
     "merchant_category": ["Groceries", "Gift Cards", "Travel"],
@@ -101,6 +103,30 @@ def test_logistic_spline_is_opt_in_and_fits(frame):
     assert model.named_steps["preprocess"].get_params()["continuous__spline__n_knots"] == 39
     with pytest.raises(ValueError):
         get_model("logistic_spline").build("baseline", use_fe=True)
+
+
+def test_logistic_defaults_to_baseline():
+    pipe = get_model("logistic").build("baseline")
+    assert pipe.named_steps["features"].feature_set == "baseline"
+    assert pipe.named_steps["classifier"].C == 1.0
+    assert build_logistic(feature_set="fe_all", c=0.1).named_steps["classifier"].C == 0.1
+    with pytest.raises(ValueError):
+        build_logistic(use_fe=True, feature_set="fe_all")
+    with pytest.raises(ValueError):
+        build_logistic(c=0.1, C=0.2)
+
+
+@pytest.mark.parametrize("name", [*MODELS, *EXTRA_MODELS])
+def test_tune_search_space_matches_pipeline(name):
+    spec = get_model(name)
+    space = search_space(spec.build("baseline"), spec.search_space)
+    assert len(space) == len(spec.search_space)  # không tham số nào bị gõ sai tên
+
+
+def test_tune_search_space_skips_feature_set_with_shared_fe():
+    spec = get_model("logistic")
+    space = search_space(spec.build("baseline", use_fe=True), spec.search_space)
+    assert set(space) == {"classifier__C", "classifier__class_weight"}
 
 
 def test_run_cv_saves_and_reloads(tmp_path, frame):

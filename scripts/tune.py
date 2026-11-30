@@ -20,8 +20,16 @@ from src.registry import get_model
 TUNE_DIR = Path("results/tune")
 
 
+def search_space(pipeline, space: dict) -> dict:
+    """Tên ngắn là tham số classifier; tên có "__" giữ nguyên. Bỏ tham số pipeline không có."""
+    full = {k if "__" in k else f"classifier__{k}": v for k, v in space.items()}
+    known = pipeline.get_params()
+    return {k: v for k, v in full.items() if k in known}
+
+
 def _strip(params: dict) -> dict:
-    return {k.removeprefix("classifier__"): (v.item() if hasattr(v, "item") else v)
+    # Tên cuối cùng khớp với tham số của build_pipeline().
+    return {k.split("__")[-1]: (v.item() if hasattr(v, "item") else v)
             for k, v in params.items()}
 
 
@@ -45,12 +53,14 @@ def main() -> None:
                                    stratify=y, random_state=args.seed)
         keep = sorted(keep)
         X, y = X.iloc[keep], y.iloc[keep]
+    pipeline = spec.build("baseline", use_fe=args.use_fe)
+    space = search_space(pipeline, spec.search_space)
     print(f"Tune {args.model}: {len(y)} rows, {args.n_iter} candidates x {args.folds} folds, "
-          f"use_fe={args.use_fe}")
+          f"use_fe={args.use_fe}, params={[k.split('__')[-1] for k in space]}")
 
     search = RandomizedSearchCV(
-        spec.build("baseline", use_fe=args.use_fe),
-        {f"classifier__{k}": v for k, v in spec.search_space.items()},
+        pipeline,
+        space,
         n_iter=args.n_iter, scoring="roc_auc",
         cv=StratifiedKFold(args.folds, shuffle=True, random_state=args.seed),
         random_state=args.seed, n_jobs=args.n_jobs, verbose=2, refit=False,

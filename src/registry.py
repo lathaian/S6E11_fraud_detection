@@ -8,6 +8,8 @@ from typing import Any
 
 from scipy.stats import loguniform, randint, uniform
 
+from src.models.logistic_features import VALID_FEATURE_SETS
+
 
 CONFIGS = ("baseline", "tuned", "depth1")
 
@@ -52,8 +54,10 @@ MODELS: dict[str, ModelSpec] = {
     "logistic": ModelSpec(
         name="logistic", module="src.models.logistic", owner="A",
         search_space={
-            "C": loguniform(1e-3, 10),
+            "C": loguniform(1e-3, 100),
             "class_weight": [None, "balanced"],
+            # Bỏ qua khi --use-fe (FE chung).
+            "features__feature_set": list(VALID_FEATURE_SETS),
         },
     ),
     "random_forest": ModelSpec(
@@ -96,10 +100,12 @@ MODELS: dict[str, ModelSpec] = {
 EXTRA_MODELS: dict[str, ModelSpec] = {
     "logistic_spline": ModelSpec(
         name="logistic_spline", module="src.models.logistic_spline", owner="Leader",
-        # scripts.tune chỉ tune được tham số classifier, không tune spline.
         search_space={
             "C": loguniform(1e-3, 100),
             "class_weight": [None, "balanced"],
+            "preprocess__continuous__spline__n_knots": randint(5, 61),
+            "preprocess__continuous__spline__degree": [1, 2, 3],
+            "preprocess__continuous__spline__knots": ["uniform", "quantile"],
         },
     ),
 }
