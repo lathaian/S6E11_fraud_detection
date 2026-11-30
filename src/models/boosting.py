@@ -42,7 +42,14 @@ BASELINE_PARAMS = dict(
 )
 
 
-TUNED_PARAMS: dict = {}
+# RandomizedSearchCV, 20 cấu hình x 3-fold trên 30% train (OOF 5-fold 0.94610).
+TUNED_PARAMS: dict = dict(
+    learning_rate=0.049572913069962324,
+    max_iter=473,
+    max_leaf_nodes=10,
+    min_samples_leaf=108,
+    l2_regularization=0.5262961031076743,
+)
 TUNED_USE_FE = False
 
 
