@@ -106,3 +106,38 @@ def test_registry_logistic_configs_compatible(config):
     probs = pipe.predict_proba(X.iloc[:6])
     assert probs.shape == (6, 2)
     assert np.isfinite(probs).all()
+
+
+def test_v2_tree_preprocessor_and_logit_weights():
+    from scripts.run_v2_logit_ensemble import (
+        TREE_TE_COLUMNS,
+        build_tree_frame,
+        build_tree_preprocessor,
+        optimize_logit_weights,
+    )
+
+    X_train, y_train = _make_sample_df(120, seed=1)
+    X_val, _ = _make_sample_df(20, seed=2)
+    X_val.loc[0, "merchant_category"] = "UnseenMerchant"
+
+    fe_tr = build_tree_frame(X_train)
+    fe_va = build_tree_frame(X_val)
+    assert "k_velocity_score" not in TREE_TE_COLUMNS
+    assert "k_merchant_risk_score" not in TREE_TE_COLUMNS
+
+    prep = build_tree_preprocessor()
+    Z_tr = prep.fit_transform(fe_tr, y_train)
+    Z_va = prep.transform(fe_va)
+    assert Z_tr.shape[1] == Z_va.shape[1]
+    assert np.isfinite(Z_tr).all()
+    assert np.isfinite(Z_va).all()
+
+    rng = np.random.default_rng(0)
+    y_bin = rng.integers(0, 2, size=500)
+    oof_logits = {
+        "m1": (y_bin - 0.5) * 2.0 + rng.normal(0, 0.5, size=500),
+        "m2": rng.normal(0, 1.0, size=500),
+    }
+    weights = optimize_logit_weights(oof_logits, y_bin, ["m1", "m2"], seed=42)
+    assert abs(sum(weights.values()) - 1.0) < 1e-6
+    assert weights["m1"] > weights["m2"]
