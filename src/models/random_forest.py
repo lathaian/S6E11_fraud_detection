@@ -23,7 +23,14 @@ BASELINE_PARAMS = dict(
     n_jobs=4,
 )
 
-TUNED_PARAMS: dict[str, Any] = {}
+# RandomizedSearchCV, 20 cấu hình x 3-fold trên 30% train (OOF 5-fold 0.93460).
+TUNED_PARAMS: dict[str, Any] = dict(
+    n_estimators=328,
+    max_depth=None,
+    min_samples_leaf=97,
+    max_features=0.18354778965589685,
+    max_samples=0.7934434683002587,
+)
 TUNED_USE_FE = False
 
 _NON_FEATURE_COLUMNS = {"id", "is_fraud"}
