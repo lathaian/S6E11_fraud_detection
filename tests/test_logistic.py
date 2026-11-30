@@ -1,4 +1,4 @@
-"""Kiểm thử pipeline Logistic Regression (baseline và Spline-GAM + Target Encoding)."""
+"""Kiểm thử pipeline Logistic Regression (baseline và Spline-GAM v2)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from src.models.logistic import (
     BOOL_FEATURES,
     CATEGORICAL_FEATURES,
     NUMERIC_FEATURES,
+    LogFrequencyEncoder,
     build_pipeline,
 )
 from src.registry import get_model
@@ -57,6 +58,27 @@ def test_pipeline_factory_unfitted_and_clonable(use_fe):
     assert clone(p1) is not p1
     with pytest.raises(NotFittedError):
         check_is_fitted(p1)
+
+
+def test_log_frequency_encoder_no_leakage_and_unseen():
+    enc = LogFrequencyEncoder(["merchant_category", "amount_usd"])
+    assert clone(enc) is not enc
+    with pytest.raises(NotFittedError):
+        check_is_fitted(enc)
+
+    X_train = pd.DataFrame({"merchant_category": ["A", "A", "B"], "amount_usd": [10.0, 10.0, 20.0]})
+    X_val = pd.DataFrame({"merchant_category": ["A", "NewCat"], "amount_usd": [10.0, 999.0]})
+
+    enc.fit(X_train)
+    assert enc.maps_["merchant_category"]["A"] == 2
+    assert "NewCat" not in enc.maps_["merchant_category"]
+
+    transformed = enc.transform(X_val)
+    assert transformed.shape == (2, 2)
+    assert transformed[0, 0] == pytest.approx(np.log1p(2))
+    assert transformed[1, 0] == pytest.approx(0.0)
+    assert transformed[1, 1] == pytest.approx(0.0)
+    assert "NewCat" not in enc.maps_["merchant_category"]
 
 
 @pytest.mark.parametrize("use_fe", [False, True])
