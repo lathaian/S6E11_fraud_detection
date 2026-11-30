@@ -92,10 +92,24 @@ MODELS: dict[str, ModelSpec] = {
 }
 
 
+# Thử nghiệm thêm: không nằm trong "all", chỉ chạy khi gọi đích danh.
+EXTRA_MODELS: dict[str, ModelSpec] = {
+    "logistic_spline": ModelSpec(
+        name="logistic_spline", module="src.models.logistic_spline", owner="Leader",
+        # scripts.tune chỉ tune được tham số classifier, không tune spline.
+        search_space={
+            "C": loguniform(1e-3, 100),
+            "class_weight": [None, "balanced"],
+        },
+    ),
+}
+
+
 def get_model(name: str) -> ModelSpec:
-    if name not in MODELS:
-        raise ValueError(f"Model không tồn tại: {name!r}. Chọn một trong {sorted(MODELS)}.")
-    return MODELS[name]
+    known = {**MODELS, **EXTRA_MODELS}
+    if name not in known:
+        raise ValueError(f"Model không tồn tại: {name!r}. Chọn một trong {sorted(known)}.")
+    return known[name]
 
 
 def resolve_names(names: list[str]) -> list[str]:

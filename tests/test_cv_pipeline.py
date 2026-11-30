@@ -6,6 +6,7 @@ from src.cv import get_folds, load_run, run_cv
 from src.ensemble import blend, evaluate_blends, find_weights, to_rank
 from src.features import FE_NUMERIC_COLUMNS, add_features
 from src.models.logistic import BOOL_FEATURES, CATEGORICAL_FEATURES, NUMERIC_FEATURES
+from src.models.logistic_spline import CONTINUOUS_FEATURES, DISCRETE_FEATURES
 from src.registry import MODELS, get_model, resolve_names
 
 CATEGORY_LEVELS = {
@@ -88,6 +89,18 @@ def test_depth1_config_only_for_declaring_models():
     assert "features" in pipe.named_steps
     with pytest.raises(ValueError):
         get_model("logistic").build("depth1")
+
+
+def test_logistic_spline_is_opt_in_and_fits(frame):
+    X, y = frame
+    assert "logistic_spline" not in resolve_names(["all"])
+    assert resolve_names(["logistic_spline"]) == ["logistic_spline"]
+    assert sorted(CONTINUOUS_FEATURES + DISCRETE_FEATURES) == sorted(NUMERIC_FEATURES)
+    model = get_model("logistic_spline").build("tuned").fit(X, y)
+    assert model.predict_proba(X.iloc[:10]).shape == (10, 2)
+    assert model.named_steps["preprocess"].get_params()["continuous__spline__n_knots"] == 39
+    with pytest.raises(ValueError):
+        get_model("logistic_spline").build("baseline", use_fe=True)
 
 
 def test_run_cv_saves_and_reloads(tmp_path, frame):
