@@ -24,6 +24,8 @@ from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer
 
+from src.features import feature_step
+
 # random_state của MODEL (khác với seed của split trong report).
 MODEL_RANDOM_STATE = 42
 
@@ -40,6 +42,10 @@ BASELINE_PARAMS = dict(
 )
 
 
+TUNED_PARAMS: dict = {}
+TUNED_USE_FE = False
+
+
 def _strings_to_category(X: pd.DataFrame) -> pd.DataFrame:
     """Đổi cột không phải số/boolean sang `category`; không học gì từ dữ liệu."""
     X = X.copy()
@@ -50,7 +56,7 @@ def _strings_to_category(X: pd.DataFrame) -> pd.DataFrame:
     return X
 
 
-def build_pipeline(**model_params) -> Pipeline:
+def build_pipeline(use_fe: bool = False, **model_params) -> Pipeline:
     """Trả Pipeline mới, chưa fit, có fit() và predict_proba().
 
     `model_params` ghi đè BASELINE_PARAMS, ví dụ
@@ -58,7 +64,6 @@ def build_pipeline(**model_params) -> Pipeline:
     """
     preprocessor = FunctionTransformer(_strings_to_category, validate=False)
     classifier = HistGradientBoostingClassifier(**{**BASELINE_PARAMS, **model_params})
-    return Pipeline([
-        ("preprocess", preprocessor),
-        ("classifier", classifier),
-    ])
+    steps = [("features", feature_step())] if use_fe else []
+    steps += [("preprocess", preprocessor), ("classifier", classifier)]
+    return Pipeline(steps)

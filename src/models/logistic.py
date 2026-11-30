@@ -1,9 +1,13 @@
 """Thành viên A — Logistic Regression pipeline."""
 
+from typing import Any
+
 from sklearn.compose import ColumnTransformer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
+
+from src.features import FE_NUMERIC_COLUMNS, feature_step
 
 NUMERIC_FEATURES = [
     "amount_usd",
@@ -38,17 +42,23 @@ CATEGORICAL_FEATURES = [
     "device_type",
 ]
 
+BASELINE_PARAMS = dict(
+    C=1.0,
+    max_iter=1000,
+    random_state=42,
+    solver="lbfgs",
+)
 
-def build_pipeline(
-    c: float = 1.0,
-    max_iter: int = 1000,
-    random_state: int = 42,
-    solver: str = "lbfgs",
-) -> Pipeline:
+TUNED_PARAMS: dict[str, Any] = {}
+TUNED_USE_FE = False
+
+
+def build_pipeline(use_fe: bool = False, **model_params: Any) -> Pipeline:
     """Khởi tạo pipeline tiền xử lý và Logistic Regression mới, chưa fit."""
+    numeric = NUMERIC_FEATURES + (FE_NUMERIC_COLUMNS if use_fe else [])
     preprocessor = ColumnTransformer(
         transformers=[
-            ("numeric", StandardScaler(), NUMERIC_FEATURES),
+            ("numeric", StandardScaler(), numeric),
             ("boolean", StandardScaler(), BOOL_FEATURES),
             (
                 "categorical",
@@ -58,17 +68,7 @@ def build_pipeline(
         ],
         remainder="drop",
     )
-
-    classifier = LogisticRegression(
-        C=c,
-        max_iter=max_iter,
-        random_state=random_state,
-        solver=solver,
-    )
-
-    return Pipeline(
-        steps=[
-            ("preprocessor", preprocessor),
-            ("classifier", classifier),
-        ]
-    )
+    classifier = LogisticRegression(**{**BASELINE_PARAMS, **model_params})
+    steps = [("features", feature_step())] if use_fe else []
+    steps += [("preprocessor", preprocessor), ("classifier", classifier)]
+    return Pipeline(steps=steps)

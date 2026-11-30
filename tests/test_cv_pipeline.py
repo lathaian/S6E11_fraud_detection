@@ -1,0 +1,118 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from src.cv import get_folds, load_run, run_cv
+from src.ensemble import blend, evaluate_blends, find_weights, to_rank
+from src.features import FE_NUMERIC_COLUMNS, add_features
+from src.models.logistic import BOOL_FEATURES, CATEGORICAL_FEATURES, NUMERIC_FEATURES
+from src.registry import MODELS, get_model, resolve_names
+
+CATEGORY_LEVELS = {
+    "merchant_category": ["Groceries", "Gift Cards", "Travel"],
+    "card_type": ["Visa", "Amex"],
+    "auth_method": ["PIN", "OTP", "No Authentication"],
+    "channel": ["Online", "POS"],
+    "device_type": ["iPhone", "Windows PC"],
+}
+
+
+def make_frame(n: int, seed: int = 0) -> tuple[pd.DataFrame, pd.Series]:
+    rng = np.random.default_rng(seed)
+    data = {}
+    for col in NUMERIC_FEATURES:
+        data[col] = rng.integers(0, 24, n) if col == "time_of_day_hour" else rng.gamma(2.0, 10.0, n)
+    data["cvv_retry_count"] = rng.integers(0, 4, n)
+    for col in CATEGORICAL_FEATURES:
+        data[col] = rng.choice(CATEGORY_LEVELS[col], n)
+    for col in BOOL_FEATURES:
+        data[col] = rng.random(n) < 0.2
+    X = pd.DataFrame(data)[NUMERIC_FEATURES + CATEGORICAL_FEATURES + BOOL_FEATURES]
+    logit = -2.5 + 0.8 * X["cvv_retry_count"] + 1.2 * (X["auth_method"] == "No Authentication")
+    y = pd.Series((rng.random(n) < 1 / (1 + np.exp(-logit))).astype(int), name="is_fraud")
+    return X, y
+
+
+@pytest.fixture
+def frame():
+    return make_frame(400)
+
+
+def test_add_features_is_row_wise_and_does_not_mutate(frame):
+    X, _ = frame
+    before = X.copy()
+    out = add_features(X)
+    pd.testing.assert_frame_equal(X, before)
+    assert set(FE_NUMERIC_COLUMNS).issubset(out.columns)
+    assert np.isfinite(out[FE_NUMERIC_COLUMNS].to_numpy(dtype=float)).all()
+    pd.testing.assert_frame_equal(add_features(X.iloc[:50]), out.iloc[:50])
+    assert (out["no_auth"] == (X["auth_method"] == "No Authentication")).all()
+
+
+def test_folds_are_stratified_partition():
+    _, y = make_frame(500)
+    folds = get_folds(y, n_splits=5, seed=42)
+    val = np.concatenate([va for _, va in folds])
+    assert sorted(val.tolist()) == list(range(len(y)))
+    for tr, va in folds:
+        assert not set(tr) & set(va)
+        assert abs(y.iloc[va].mean() - y.mean()) < 0.05
+    again = get_folds(y, n_splits=5, seed=42)
+    assert all(np.array_equal(a[1], b[1]) for a, b in zip(folds, again))
+
+
+def test_resolve_names():
+    assert resolve_names(["all"]) == list(MODELS)
+    with pytest.raises(ValueError):
+        resolve_names(["unknown"])
+
+
+@pytest.mark.parametrize("name", list(MODELS))
+@pytest.mark.parametrize("use_fe", [False, True])
+def test_registry_models_fit_and_predict(name, use_fe, frame):
+    X, y = frame
+    overrides = {"use_fe": use_fe}
+    if name in {"random_forest", "xgboost"}:
+        overrides["n_estimators"] = 20
+    if name == "boosting":
+        overrides["max_iter"] = 20
+    model = get_model(name).build("baseline", **overrides).fit(X, y)
+    proba = model.predict_proba(X.iloc[:10])
+    assert proba.shape == (10, 2)
+    assert get_model(name).build("tuned") is not None
+
+
+def test_run_cv_saves_and_reloads(tmp_path, frame):
+    X, y = frame
+    X_test = X.iloc[:30].reset_index(drop=True)
+    pipeline = get_model("logistic").build("baseline")
+    run = run_cv(pipeline, X, y, X_test, name="lr", n_splits=3, out_dir=tmp_path, verbose=False)
+    assert len(run["fold_auc"]) == 3
+    assert not np.isnan(run["oof"]).any()
+    assert run["test_pred"].shape == (30,)
+    assert 0.5 < run["oof_auc"] <= 1.0
+    loaded = load_run("lr", tmp_path)
+    np.testing.assert_allclose(loaded["oof"], run["oof"])
+    with pytest.raises(FileExistsError):
+        run_cv(pipeline, X, y, X_test, name="lr", n_splits=3, out_dir=tmp_path, verbose=False)
+
+
+def test_run_cv_rejects_target_in_features(frame):
+    X, y = frame
+    with pytest.raises(ValueError):
+        run_cv(get_model("logistic").build(), X.assign(is_fraud=y), y, name="bad", out_dir=None)
+
+
+def test_ensemble_weights_and_blend():
+    rng = np.random.default_rng(1)
+    y = rng.integers(0, 2, 2000)
+    good = y + rng.normal(0, 0.8, len(y))
+    noise = rng.normal(0, 1, len(y))
+    weights = find_weights({"good": good, "noise": noise}, y)
+    assert abs(sum(weights.values()) - 1) < 1e-9
+    assert weights["good"] > weights["noise"]
+    report = evaluate_blends({"good": good, "noise": noise}, y)
+    assert report["optimized_auc"] >= report["equal_weights_auc"] - 1e-9
+    mixed = blend({"a": good, "b": noise}, {"a": 1, "b": 0})
+    np.testing.assert_allclose(mixed, to_rank(good))
+    assert mixed.min() >= 0 and mixed.max() <= 1
