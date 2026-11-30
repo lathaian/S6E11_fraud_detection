@@ -82,6 +82,14 @@ def test_registry_models_fit_and_predict(name, use_fe, frame):
     assert get_model(name).build("tuned") is not None
 
 
+def test_depth1_config_only_for_declaring_models():
+    pipe = get_model("xgboost").build("depth1")
+    assert pipe.named_steps["classifier"].get_params()["max_depth"] == 1
+    assert "features" in pipe.named_steps
+    with pytest.raises(ValueError):
+        get_model("logistic").build("depth1")
+
+
 def test_run_cv_saves_and_reloads(tmp_path, frame):
     X, y = frame
     X_test = X.iloc[:30].reset_index(drop=True)

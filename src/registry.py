@@ -9,6 +9,9 @@ from typing import Any
 from scipy.stats import loguniform, randint, uniform
 
 
+CONFIGS = ("baseline", "tuned", "depth1")
+
+
 @dataclass(frozen=True)
 class ModelSpec:
     name: str
@@ -20,25 +23,29 @@ class ModelSpec:
         return import_module(self.module)
 
     def build(self, config: str = "baseline", **overrides: Any):
-        """Pipeline mới, chưa fit, theo config "baseline" hoặc "tuned"."""
-        mod = self._module()
-        if config == "baseline":
-            params, use_fe = {}, False
-        elif config == "tuned":
-            params, use_fe = dict(mod.TUNED_PARAMS), bool(mod.TUNED_USE_FE)
-        else:
-            raise ValueError(f"config phải là 'baseline' hoặc 'tuned', không phải {config!r}.")
+        """Pipeline mới, chưa fit, theo config trong CONFIGS."""
+        params, use_fe = self._config(config)
         use_fe = overrides.pop("use_fe", use_fe)
-        return mod.build_pipeline(use_fe=use_fe, **{**params, **overrides})
+        return self._module().build_pipeline(use_fe=use_fe, **{**params, **overrides})
 
     def describe(self, config: str) -> dict[str, Any]:
-        mod = self._module()
-        tuned = config == "tuned"
+        params, use_fe = self._config(config)
         return {
-            "params": {**mod.BASELINE_PARAMS, **(mod.TUNED_PARAMS if tuned else {})},
-            "use_fe": bool(mod.TUNED_USE_FE) if tuned else False,
-            "is_tuned": bool(mod.TUNED_PARAMS or mod.TUNED_USE_FE) if tuned else False,
+            "params": {**self._module().BASELINE_PARAMS, **params},
+            "use_fe": use_fe,
+            "is_tuned": bool(params or use_fe),
         }
+
+    def _config(self, config: str) -> tuple[dict[str, Any], bool]:
+        """(tham số ghi đè baseline, use_fe). "depth1" chỉ model nào khai báo mới có."""
+        if config not in CONFIGS:
+            raise ValueError(f"config phải thuộc {CONFIGS}, không phải {config!r}.")
+        if config == "baseline":
+            return {}, False
+        mod, prefix = self._module(), config.upper()
+        if not hasattr(mod, f"{prefix}_PARAMS"):
+            raise ValueError(f"Model {self.name!r} không có config {config!r}.")
+        return dict(getattr(mod, f"{prefix}_PARAMS")), bool(getattr(mod, f"{prefix}_USE_FE"))
 
 
 MODELS: dict[str, ModelSpec] = {
@@ -72,13 +79,14 @@ MODELS: dict[str, ModelSpec] = {
     "xgboost": ModelSpec(
         name="xgboost", module="src.models.xgboost_model", owner="Leader",
         search_space={
-            "n_estimators": randint(300, 1501),
-            "learning_rate": loguniform(0.02, 0.12),
-            "max_depth": randint(2, 7),
+            # Vòng 2: tập trung vào cây nông, nhiều cây hơn.
+            "n_estimators": randint(1000, 4001),
+            "learning_rate": loguniform(0.02, 0.15),
+            "max_depth": randint(1, 4),
             "min_child_weight": loguniform(0.5, 20),
             "subsample": uniform(0.6, 0.4),
-            "colsample_bytree": uniform(0.5, 0.5),
-            "reg_lambda": loguniform(0.1, 20),
+            "colsample_bytree": uniform(0.3, 0.7),
+            "reg_lambda": loguniform(0.5, 50),
         },
     ),
 }

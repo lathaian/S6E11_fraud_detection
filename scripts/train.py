@@ -16,7 +16,7 @@ from sklearn.model_selection import train_test_split
 from scripts.ensemble import build_ensemble, write_submission
 from src.cv import DEFAULT_CV_DIR, run_cv
 from src.data_loader import load_data
-from src.registry import get_model, resolve_names
+from src.registry import CONFIGS, get_model, resolve_names
 
 
 def _subsample(X, y, frac: float, seed: int):
@@ -30,7 +30,7 @@ def main() -> None:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--models", nargs="+", default=["all"],
                         help="all | logistic random_forest boosting xgboost")
-    parser.add_argument("--config", choices=["baseline", "tuned"], default="baseline")
+    parser.add_argument("--config", choices=CONFIGS, default="baseline")
     parser.add_argument("--use-fe", action="store_true", help="Bật FE cho mọi model được chọn.")
     parser.add_argument("--folds", type=int, default=5)
     parser.add_argument("--seed", type=int, default=42)

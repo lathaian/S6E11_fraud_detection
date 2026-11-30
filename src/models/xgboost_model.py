@@ -25,8 +25,29 @@ BASELINE_PARAMS = dict(
     n_jobs=-1,
 )
 
-TUNED_PARAMS: dict[str, Any] = {}
-TUNED_USE_FE = False
+# Từ scripts.tune, 20 cấu hình x 3-fold trên 30% train.
+TUNED_PARAMS: dict[str, Any] = dict(
+    n_estimators=1386,
+    learning_rate=0.0427,
+    max_depth=2,
+    min_child_weight=1.04,
+    subsample=0.883,
+    colsample_bytree=0.508,
+    reg_lambda=7.52,
+)
+TUNED_USE_FE = True
+
+# Vòng tune 2 (cây 1 tầng), thành viên thứ hai của ensemble: --config depth1.
+DEPTH1_PARAMS: dict[str, Any] = dict(
+    n_estimators=3198,
+    learning_rate=0.078,
+    max_depth=1,
+    min_child_weight=0.76,
+    subsample=0.878,
+    colsample_bytree=0.886,
+    reg_lambda=6.05,
+)
+DEPTH1_USE_FE = True
 
 
 def build_pipeline(use_fe: bool = False, **model_params: Any) -> Pipeline:
