@@ -16,6 +16,7 @@ from sklearn.model_selection import train_test_split
 from scripts.ensemble import build_ensemble, write_submission
 from src.cv import DEFAULT_CV_DIR, run_cv
 from src.data_loader import load_data
+from src.features_encoding import ENCODING_GROUPS
 from src.registry import CONFIGS, get_model, resolve_names
 
 
@@ -32,6 +33,8 @@ def main() -> None:
                         help="all | logistic random_forest boosting xgboost")
     parser.add_argument("--config", choices=CONFIGS, default="baseline")
     parser.add_argument("--use-fe", action="store_true", help="Bật FE cho mọi model được chọn.")
+    parser.add_argument("--encoding", nargs="+", choices=(*ENCODING_GROUPS, "none"),
+                        help="Chọn nhóm encoding (ghi đè config); none = tắt.")
     parser.add_argument("--folds", type=int, default=5)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--tag", default="", help="Hậu tố tên run, ví dụ _fe.")
@@ -56,8 +59,12 @@ def main() -> None:
     for model_name in names:
         spec = get_model(model_name)
         overrides = {"use_fe": True} if args.use_fe else {}
+        if args.encoding:
+            overrides["encoding"] = () if args.encoding == ["none"] else tuple(args.encoding)
         pipeline = spec.build(args.config, **overrides)
         info = spec.describe(args.config)
+        if args.encoding:
+            info["params"]["encoding"] = list(overrides["encoding"])
         info["use_fe"] = info["use_fe"] or args.use_fe
         if args.config == "tuned" and not info["is_tuned"]:
             print(f"  ! {model_name}: TUNED_PARAMS rỗng, dùng baseline.")

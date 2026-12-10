@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib import import_module
 from typing import Any
 
@@ -11,7 +11,7 @@ from scipy.stats import loguniform, randint, uniform
 from src.models.logistic_features import VALID_FEATURE_SETS
 
 
-CONFIGS = ("baseline", "tuned", "depth1")
+CONFIGS = ("baseline", "tuned", "depth1", "enc")
 
 
 @dataclass(frozen=True)
@@ -20,6 +20,8 @@ class ModelSpec:
     module: str
     owner: str
     search_space: dict[str, Any]
+    # Vùng tìm khi bật encoding (scripts.tune --use-enc).
+    enc_search_space: dict[str, Any] = field(default_factory=dict)
 
     def _module(self):
         return import_module(self.module)
@@ -39,7 +41,7 @@ class ModelSpec:
         }
 
     def _config(self, config: str) -> tuple[dict[str, Any], bool]:
-        """(tham số ghi đè baseline, use_fe). "depth1" chỉ model nào khai báo mới có."""
+        """(tham số ghi đè baseline, use_fe). "depth1", "enc" chỉ model khai báo mới có."""
         if config not in CONFIGS:
             raise ValueError(f"config phải thuộc {CONFIGS}, không phải {config!r}.")
         if config == "baseline":
@@ -79,6 +81,13 @@ MODELS: dict[str, ModelSpec] = {
             "min_samples_leaf": randint(20, 501),
             "l2_regularization": loguniform(1e-3, 10),
         },
+        enc_search_space={
+            "learning_rate": loguniform(0.02, 0.1),
+            "max_iter": randint(600, 2001),
+            "max_leaf_nodes": [2, 3, 4, 6, 8, 12],
+            "min_samples_leaf": randint(20, 301),
+            "l2_regularization": loguniform(0.1, 20),
+        },
     ),
     "xgboost": ModelSpec(
         name="xgboost", module="src.models.xgboost_model", owner="Leader",
@@ -91,6 +100,16 @@ MODELS: dict[str, ModelSpec] = {
             "subsample": uniform(0.6, 0.4),
             "colsample_bytree": uniform(0.3, 0.7),
             "reg_lambda": loguniform(0.5, 50),
+        },
+        enc_search_space={
+            "n_estimators": randint(800, 2501),
+            "learning_rate": loguniform(0.02, 0.08),
+            "max_depth": randint(1, 4),
+            "min_child_weight": loguniform(0.5, 20),
+            "subsample": uniform(0.6, 0.4),
+            "colsample_bytree": uniform(0.3, 0.5),
+            "reg_lambda": loguniform(1, 50),
+            "max_bin": [256, 1024],
         },
     ),
 }
@@ -106,6 +125,10 @@ EXTRA_MODELS: dict[str, ModelSpec] = {
             "preprocess__continuous__spline__n_knots": randint(5, 61),
             "preprocess__continuous__spline__degree": [1, 2, 3],
             "preprocess__continuous__spline__knots": ["uniform", "quantile"],
+        },
+        enc_search_space={
+            "C": loguniform(1e-3, 10),
+            "preprocess__continuous__spline__n_knots": randint(8, 41),
         },
     ),
 }

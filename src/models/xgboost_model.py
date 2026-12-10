@@ -9,6 +9,7 @@ from sklearn.preprocessing import FunctionTransformer, OneHotEncoder
 from xgboost import XGBClassifier
 
 from src.features import feature_step
+from src.features_encoding import ENCODING_GROUPS, encoding_step, tree_preprocessor
 from src.models.random_forest import _categorical_columns, _numeric_boolean_columns, _to_float32
 
 BASELINE_PARAMS = dict(
@@ -49,9 +50,26 @@ DEPTH1_PARAMS: dict[str, Any] = dict(
 )
 DEPTH1_USE_FE = True
 
+# scripts.tune --use-enc --n-iter 20 (OOF 5-fold 0.94772).
+ENC_PARAMS = dict(
+    encoding=ENCODING_GROUPS,
+    colsample_bytree=0.38232792657147086,
+    learning_rate=0.04193569711359136,
+    max_bin=1024,
+    max_depth=1,
+    min_child_weight=6.431230409522102,
+    n_estimators=2057,
+    reg_lambda=3.7462611558389582,
+    subsample=0.9771638815650077,
+)
+ENC_USE_FE = False
 
-def build_pipeline(use_fe: bool = False, **model_params: Any) -> Pipeline:
-    """Trả Pipeline mới, chưa fit; `model_params` ghi đè BASELINE_PARAMS."""
+
+def build_pipeline(use_fe: bool = False, encoding: tuple = (), **model_params: Any) -> Pipeline:
+    """Trả Pipeline mới, chưa fit; `model_params` ghi đè BASELINE_PARAMS.
+
+    encoding: nhóm trong ENCODING_GROUPS (src/features_encoding.py).
+    """
     preprocessor = ColumnTransformer(
         transformers=[
             (
@@ -69,5 +87,8 @@ def build_pipeline(use_fe: bool = False, **model_params: Any) -> Pipeline:
     )
     classifier = XGBClassifier(**{**BASELINE_PARAMS, **model_params})
     steps = [("features", feature_step())] if use_fe else []
+    if encoding:
+        steps.append(("encoding", encoding_step(encoding)))
+        preprocessor = tree_preprocessor(encoding)
     steps += [("preprocess", preprocessor), ("classifier", classifier)]
     return Pipeline(steps)

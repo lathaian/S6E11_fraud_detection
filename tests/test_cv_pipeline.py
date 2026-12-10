@@ -1,11 +1,14 @@
 import numpy as np
 import pandas as pd
 import pytest
+from sklearn.metrics import roc_auc_score
 
 from scripts.tune import search_space
 from src.cv import get_folds, load_run, run_cv
 from src.ensemble import blend, evaluate_blends, find_weights, to_rank
 from src.features import FE_NUMERIC_COLUMNS, add_features
+from src.features_encoding import (ENCODING_GROUPS, FrequencyEncoder, add_encoding_columns,
+                                   encoding_transformers, tree_preprocessor)
 from src.models.logistic import BOOL_FEATURES, CATEGORICAL_FEATURES, NUMERIC_FEATURES
 from src.models.logistic import build_pipeline as build_logistic
 from src.models.logistic_spline import CONTINUOUS_FEATURES, DISCRETE_FEATURES
@@ -127,6 +130,44 @@ def test_tune_search_space_skips_feature_set_with_shared_fe():
     spec = get_model("logistic")
     space = search_space(spec.build("baseline", use_fe=True), spec.search_space)
     assert set(space) == {"classifier__C", "classifier__class_weight"}
+
+
+def test_frequency_encoder_counts_come_from_fit_data_only():
+    encoder = FrequencyEncoder().fit(pd.DataFrame({"a": ["x", "x", "y"]}))
+    out = encoder.transform(pd.DataFrame({"a": ["x", "y", "unseen"]}))
+    np.testing.assert_allclose(out[:, 0], np.log1p([2, 1, 0]))
+
+
+def test_encoding_columns_are_row_wise_and_validated(frame):
+    X, _ = frame
+    before = X.copy()
+    out = add_encoding_columns(X)
+    pd.testing.assert_frame_equal(X, before)
+    pd.testing.assert_frame_equal(add_encoding_columns(X.iloc[:20]), out.iloc[:20])
+    with pytest.raises(ValueError):
+        encoding_transformers(("typo",))
+
+
+def test_target_encoding_is_cross_fitted_on_train():
+    X, _ = make_frame(2000)
+    y = pd.Series(np.random.default_rng(1).integers(0, 2, len(X)))  # nhãn ngẫu nhiên
+    keyed = add_encoding_columns(X, ("te",))
+    prep = tree_preprocessor(("te",))
+    train_out = prep.fit_transform(keyed, y)
+    refit_out = prep.transform(keyed)
+    column = prep.output_indices_["te"].start + 5  # val_amount_usd, gần như duy nhất
+    assert abs(roc_auc_score(y, train_out[:, column]) - 0.5) < 0.06  # không lộ nhãn
+    assert roc_auc_score(y, refit_out[:, column]) > 0.9  # không chia fold thì sẽ lộ
+
+
+@pytest.mark.parametrize("name", ["xgboost", "boosting", "logistic_spline"])
+def test_models_fit_with_encoding(name, frame):
+    X, y = frame
+    small = {"xgboost": {"n_estimators": 10}, "boosting": {"max_iter": 10}}.get(name, {})
+    spec = get_model(name)
+    model = spec.build("baseline", encoding=ENCODING_GROUPS, **small).fit(X, y)
+    assert model.predict_proba(X.iloc[:10]).shape == (10, 2)
+    assert len(search_space(model, spec.enc_search_space)) == len(spec.enc_search_space)
 
 
 def test_run_cv_saves_and_reloads(tmp_path, frame):

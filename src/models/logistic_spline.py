@@ -8,6 +8,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, SplineTransformer
 
+from src.features_encoding import ENCODING_GROUPS, encoding_step, encoding_transformers
 from src.models.logistic import BOOL_FEATURES, CATEGORICAL_FEATURES, NUMERIC_FEATURES
 
 # Cột lệch phải: log1p trước khi spline.
@@ -46,13 +47,24 @@ BASELINE_PARAMS = dict(
 TUNED_PARAMS: dict[str, Any] = dict(n_knots=39, C=1.54)
 TUNED_USE_FE = False
 
+# scripts.tune --use-enc --n-iter 20 (OOF 5-fold 0.94693).
+ENC_PARAMS = dict(
+    encoding=ENCODING_GROUPS,
+    C=0.40137830238462535,
+    n_knots=9,
+)
+ENC_USE_FE = False
+
 
 def _log_skewed(X):
     return X.assign(**{c: np.log1p(X[c]) for c in SKEWED_FEATURES})
 
 
-def build_pipeline(use_fe: bool = False, **model_params: Any) -> Pipeline:
-    """Trả Pipeline mới, chưa fit; `model_params` ghi đè BASELINE_PARAMS."""
+def build_pipeline(use_fe: bool = False, encoding: tuple = (), **model_params: Any) -> Pipeline:
+    """Trả Pipeline mới, chưa fit; `model_params` ghi đè BASELINE_PARAMS.
+
+    encoding: nhóm trong ENCODING_GROUPS (src/features_encoding.py).
+    """
     if use_fe:
         raise ValueError("logistic_spline xử lý cột riêng, không dùng FE chung.")
     params = {**BASELINE_PARAMS, **model_params}
@@ -66,8 +78,8 @@ def build_pipeline(use_fe: bool = False, **model_params: Any) -> Pipeline:
         ("discrete", OneHotEncoder(handle_unknown="ignore"), DISCRETE_FEATURES),
         ("boolean", "passthrough", BOOL_FEATURES),
         ("categorical", OneHotEncoder(handle_unknown="ignore"), CATEGORICAL_FEATURES),
+        *encoding_transformers(encoding, linear=True),
     ])
-    return Pipeline([
-        ("preprocess", preprocessor),
-        ("classifier", LogisticRegression(**params)),
-    ])
+    steps = [("encoding", encoding_step(encoding))] if encoding else []
+    steps += [("preprocess", preprocessor), ("classifier", LogisticRegression(**params))]
+    return Pipeline(steps)
