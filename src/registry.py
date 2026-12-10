@@ -117,6 +117,10 @@ MODELS: dict[str, ModelSpec] = {
 
 # Thử nghiệm thêm: không nằm trong "all", chỉ chạy khi gọi đích danh.
 EXTRA_MODELS: dict[str, ModelSpec] = {
+    "logistic_v2": ModelSpec(
+        name="logistic_v2", module="src.models.logistic_v2", owner="A",
+        search_space={"C": loguniform(1e-3, 100)},
+    ),
     "logistic_spline": ModelSpec(
         name="logistic_spline", module="src.models.logistic_spline", owner="Leader",
         search_space={
