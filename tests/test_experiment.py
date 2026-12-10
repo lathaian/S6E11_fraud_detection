@@ -91,7 +91,9 @@ def _check_pipeline_factory(build_pipeline):
             check_is_fitted(estimator)
 
 
-@pytest.mark.parametrize("module", ["logistic", "random_forest", "boosting"])
+@pytest.mark.parametrize(
+    "module", ["logistic", "random_forest", "boosting", "xgboost_model", "logistic_spline"]
+)
 def test_model_pipeline_factory_contract(module):
     from importlib import import_module
     _check_pipeline_factory(import_module(f"src.models.{module}").build_pipeline)

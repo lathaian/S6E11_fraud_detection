@@ -1,54 +1,64 @@
-"""Thành viên A — Logistic Regression pipeline."""
+"""Thành viên A — Logistic Regression pipeline. Feature Engineering ở logistic_features.py."""
 
-from sklearn.compose import ColumnTransformer
+from __future__ import annotations
+
+from typing import Any, Optional
+
+import numpy as np
+from sklearn.compose import ColumnTransformer, make_column_selector
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-NUMERIC_FEATURES = [
-    "amount_usd",
-    "hours_since_last_txn",
-    "txn_count_last_24h",
-    "distance_from_home_km",
-    "card_age_months",
-    "customer_age",
-    "account_balance_usd",
-    "cvv_retry_count",
-    "velocity_score",
-    "time_of_day_hour",
-    "day_of_week",
-    "merchant_risk_score",
-    "prior_disputes",
-]
+from src.features import FE_NUMERIC_COLUMNS, feature_step
+from src.models.logistic_features import (
+    BOOL_FEATURES,
+    CATEGORICAL_FEATURES,
+    NUMERIC_FEATURES,
+    VALID_FEATURE_SETS,
+    LogisticFeatureEngineer,
+)
 
-BOOL_FEATURES = [
-    "is_foreign_transaction",
-    "is_new_merchant",
-    "used_vpn",
-    "ip_country_mismatch",
-    "billing_shipping_mismatch",
-    "is_ai_generated_scam_attempt",
-]
+# Mặc định = baseline; FE bật bằng tham số.
+BASELINE_PARAMS = dict(
+    C=1.0,
+    max_iter=1000,
+    random_state=42,
+    solver="lbfgs",
+)
 
-CATEGORICAL_FEATURES = [
-    "merchant_category",
-    "card_type",
-    "auth_method",
-    "channel",
-    "device_type",
-]
+TUNED_PARAMS: dict[str, Any] = {}
+TUNED_USE_FE = False
 
 
 def build_pipeline(
-    c: float = 1.0,
-    max_iter: int = 1000,
-    random_state: int = 42,
-    solver: str = "lbfgs",
+    use_fe: bool = False,
+    feature_set: str = "baseline",
+    c: Optional[float] = None,
+    **model_params: Any,
 ) -> Pipeline:
-    """Khởi tạo pipeline tiền xử lý và Logistic Regression mới, chưa fit."""
+    """Khởi tạo pipeline FE, tiền xử lý và Logistic Regression mới, chưa fit.
+
+    feature_set: nhóm FE của A (VALID_FEATURE_SETS). use_fe: FE chung (src/features.py).
+    c là tên cũ của C. model_params ghi đè BASELINE_PARAMS.
+    """
+    if use_fe and feature_set != "baseline":
+        raise ValueError("Chỉ chọn một: use_fe (FE chung) hoặc feature_set (FE của A).")
+    if c is not None:
+        if "C" in model_params:
+            raise ValueError("Chỉ truyền C hoặc c, không truyền cả hai.")
+        model_params["C"] = c
+
+    if use_fe:
+        features = feature_step()
+        numeric = NUMERIC_FEATURES + FE_NUMERIC_COLUMNS
+    else:
+        features = LogisticFeatureEngineer(feature_set=feature_set)
+        numeric = make_column_selector(dtype_include=np.number)
+
     preprocessor = ColumnTransformer(
         transformers=[
-            ("numeric", StandardScaler(), NUMERIC_FEATURES),
+            ("numeric", StandardScaler(), numeric),
             ("boolean", StandardScaler(), BOOL_FEATURES),
             (
                 "categorical",
@@ -59,15 +69,10 @@ def build_pipeline(
         remainder="drop",
     )
 
-    classifier = LogisticRegression(
-        C=c,
-        max_iter=max_iter,
-        random_state=random_state,
-        solver=solver,
-    )
-
+    classifier = LogisticRegression(**{**BASELINE_PARAMS, **model_params})
     return Pipeline(
         steps=[
+            ("features", features),
             ("preprocessor", preprocessor),
             ("classifier", classifier),
         ]
