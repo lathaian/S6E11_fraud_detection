@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Báo cáo: Phát hiện giao dịch thẻ gian lận (Kaggle S6E11)</title>
+<style>
+  /* Theo template FJCAI 2027: A4, lề 3 / 2.75 / 5 / 2.75 cm, Times 9pt, 2 cột cách 0.635 cm */
+  @page { size: A4; margin: 3cm 2.75cm 5cm 2.75cm; }
+  html { background: #e9e9e9; }
+  body { margin: 0; font-family: "Times New Roman", Times, serif; font-size: 9pt; line-height: 1.12; color: #000; }
+  .sheet { width: 21cm; box-sizing: border-box; margin: 24px auto; padding: 1.7cm 2.75cm 3cm; background: #fff;
+           box-shadow: 0 1px 6px rgba(0,0,0,.18); }
+  .run-head { text-align: center; font-style: italic; font-size: 8.5pt; margin-bottom: 1.1cm; }
+  h1.title { font-size: 24pt; font-weight: normal; text-align: center; line-height: 1.1; margin: 0 0 6pt; }
+  .authors { text-align: center; font-size: 11pt; margin-top: 16pt; }
+  .affil { text-align: center; font-size: 9pt; margin-top: 2pt; line-height: 1.25; }
+  .todo { background: #fff3b0; }
+  /* Màn hình: 1 cột cho dễ đọc; bản in/PDF: 2 cột như template */
+  .body { text-align: justify; margin-top: 18pt; font-size: 10.5pt; line-height: 1.35; }
+  figure img { max-width: 8.2cm; }
+  .abstract, .keywords { font-weight: bold; font-size: 9pt; margin: 0 0 10pt; }
+  .keywords { font-style: italic; margin-bottom: 6pt; }
+  .abstract i, .keywords i { font-weight: bold; }
+  p { margin: 0; text-indent: 0.51cm; }
+  p.noindent { text-indent: 0; }
+  h2 { font-size: 9pt; font-weight: normal; font-variant: small-caps; text-align: center; margin: 8pt 0 4pt;
+       break-after: avoid; }
+  h3 { font-size: 9pt; font-weight: normal; font-style: italic; margin: 6pt 0 3pt; break-after: avoid; }
+  ul { margin: 2pt 0 2pt 0; padding-left: 0.5cm; }
+  li { margin: 0 0 1pt; }
+  ul.feat li { text-align: left; }
+  code, .mono { font-family: "Courier New", monospace; font-size: 8pt; }
+  .eq { display: flex; align-items: center; margin: 5pt 0; text-indent: 0; }
+  .eq .f { flex: 1; text-align: center; font-style: italic; }
+  .eq .n { width: 1.2em; text-align: right; }
+  figure { margin: 6pt 0 8pt; text-align: center; break-inside: avoid; }
+  figure img { width: 100%; }
+  figcaption { font-size: 8pt; margin-top: 3pt; text-align: center; }
+  .tbl, .tbl table { break-inside: avoid; page-break-inside: avoid; margin: 6pt 0 8pt; }
+  .tbl table { margin: 0; }
+  .tcap { font-size: 8pt; text-align: center; font-variant: small-caps; margin-bottom: 3pt; line-height: 1.2; }
+  .tnote { font-size: 7pt; margin-top: 2pt; text-align: left; line-height: 1.15; }
+  table { border-collapse: collapse; width: 100%; font-size: 7.5pt; line-height: 1.15; }
+  th { font-weight: bold; border-top: 0.8pt solid #000; border-bottom: 0.5pt solid #000; padding: 1.5pt 2pt; }
+  td { padding: 1pt 2pt; }
+  tr:last-child td { border-bottom: 0.8pt solid #000; }
+  td.r, th.r { text-align: right; } td.c, th.c { text-align: center; } td.l, th.l { text-align: left; }
+  tr.grp td { font-style: italic; padding-top: 2.5pt; border-bottom: 0.3pt solid #999; }
+  tr.best td { font-weight: bold; }
+  .refs { font-size: 8pt; line-height: 1.15; }
+  .refs ol { padding-left: 1.6em; margin: 0; }
+  .refs li { margin-bottom: 2pt; text-align: left; }
+  @media print { .body { column-count: 2; column-gap: 0.635cm; font-size: 9pt; line-height: 1.12; } figure img { max-width: none; }
+    html { background: none; } .sheet { box-shadow: none; margin: 0; padding: 0; width: auto; } .todo { background: none; } }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="run-head">Báo cáo dự án Kaggle Playground Series S6E11 - Phát hiện giao dịch thẻ gian lận</div>
+
+<h1 class="title">Phát hiện giao dịch thẻ gian lận trên dữ liệu mất cân bằng bằng target encoding và ensemble</h1>
+
+<div class="authors">Lã Thái An, Vũ Minh Hoàng, Lê Ngọc Hoàng Bình</div>
+<div class="affil">Trường Đại học Công nghệ, Đại học Quốc gia Hà Nội</div>
+
+<div class="body">
+
+<div class="abstract"><i>Tóm tắt</i>: Bài báo trình bày quy trình xây dựng model phát hiện giao dịch thẻ gian lận trên bộ dữ liệu tổng hợp của cuộc thi Kaggle Playground Series S6E11, gồm 699 960 giao dịch trong tập train với tỷ lệ gian lận 1.67%. Chúng tôi so sánh bốn model (Logistic Regression, Random Forest, HistGradientBoosting và XGBoost) trên cùng một giao thức đánh giá: stratified 5-fold cross-validation, điểm out-of-fold (OOF) và DeLong test. Trên giao thức đó, chúng tôi thử ba hướng cải tiến: tạo thêm feature thủ công, tuning hyperparameter và biểu diễn lại dữ liệu. Cải thiện rõ nhất đến từ cây nông khi tuning hyperparameter, và từ spline cùng target encoding khi biểu diễn lại dữ liệu; target encoding được áp dụng cả cho cột số vì giá trị số lặp lại rất nhiều. Model cuối là ensemble 5 model trên thang log-odds, đạt ROC-AUC 0.94882 khi cross-validation và 0.94561 trên private leaderboard. Thí nghiệm bỏ từng thành phần cho thấy target encoding cột số là nguồn cải thiện chính; feature pair và class weight không cải thiện kết quả, còn feature thủ công chỉ giúp Logistic và mức giúp nhỏ khi đã có spline và encoding.</div>
+
+<div class="keywords"><i>Từ khóa</i>: phát hiện gian lận; dữ liệu mất cân bằng; target encoding; gradient boosting; ensemble; ROC-AUC</div>
+
+<h2>I. Giới thiệu</h2>
+<p>Gian lận thẻ thanh toán gây thiệt hại trực tiếp cho ngân hàng và khách hàng. Ngân hàng không thể kiểm tra thủ công mọi giao dịch, nên cần một model chấm điểm rủi ro để đưa các giao dịch đáng ngờ lên đầu hàng đợi kiểm tra. Bài toán có hai khó khăn quen thuộc: lớp gian lận rất hiếm, và tín hiệu nằm rải rác trên nhiều feature có kiểu khác nhau (số, phân loại, boolean) [1].</p>
+<p>Chúng tôi giải bài toán của cuộc thi Kaggle Playground Series S6E11 [2]: với mỗi giao dịch, dự đoán xác suất <span class="mono">is_fraud</span> = 1; kết quả được chấm bằng ROC-AUC [3]. Chênh lệch giữa các phương án thường chỉ ở mức phần nghìn, nên ngoài việc đạt điểm cao, chúng tôi cần biết chắc thay đổi nào thực sự có ích. Đóng góp của bài gồm:</p>
+<ul>
+<li>Một giao thức đánh giá chung cho mọi model (cùng 5 fold, điểm OOF, DeLong test [4]) để tách cải thiện thật khỏi dao động ngẫu nhiên.</li>
+<li>So sánh ba hướng cải tiến trên cả bốn model: bộ feature thủ công chung không giúp model nào, bộ riêng chỉ giúp Logistic; tuning hyperparameter giúp nhiều ở HGB và Random Forest, và cho thấy cây nông tốt hơn cây sâu; spline và target encoding (cả cho cột số) giúp cả Logistic lẫn model cây.</li>
+<li>Một ensemble 5 model đạt ROC-AUC 0.94882 (CV) và 0.94561 (private leaderboard), kèm thí nghiệm bỏ từng thành phần và kiểm tra leakage.</li>
+</ul>
+<p>Phần II mô tả dữ liệu. Phần III trình bày phương pháp. Phần IV báo cáo kết quả. Phần V thảo luận và nêu hạn chế, phần VI kết luận.</p>
+
+<h2>II. Dữ liệu và phân tích khám phá</h2>
+<h3>A. Mô tả dữ liệu</h3>
+<p>Tập train có 699 960 giao dịch, tập test có 299 984 giao dịch. Mỗi giao dịch có 24 feature:</p>
+<ul class="feat">
+<li>13 cột số: <span class="mono">amount_usd</span>, <span class="mono">account_balance_usd</span>, <span class="mono">hours_since_last_txn</span>, <span class="mono">txn_count_last_24h</span>, <span class="mono">distance_from_home_km</span>, <span class="mono">card_age_months</span>, <span class="mono">customer_age</span>, <span class="mono">cvv_retry_count</span>, <span class="mono">prior_disputes</span>, <span class="mono">velocity_score</span>, <span class="mono">merchant_risk_score</span>, <span class="mono">time_of_day_hour</span>, <span class="mono">day_of_week</span>;</li>
+<li>5 cột phân loại: <span class="mono">merchant_category</span> (12 giá trị), <span class="mono">card_type</span>, <span class="mono">auth_method</span>, <span class="mono">channel</span>, <span class="mono">device_type</span>;</li>
+<li>6 cột boolean: <span class="mono">is_foreign_transaction</span>, <span class="mono">is_new_merchant</span>, <span class="mono">used_vpn</span>, <span class="mono">ip_country_mismatch</span>, <span class="mono">billing_shipping_mismatch</span>, <span class="mono">is_ai_generated_scam_attempt</span>.</li>
+</ul>
+<p class="noindent">Dữ liệu không có giá trị thiếu, không có dòng trùng, và phân bố của train và test gần như giống nhau. Vì vậy không cần điền giá trị thiếu hay loại dòng. Cột <span class="mono">id</span> chỉ là số thứ tự nên không đưa vào model.</p>
+
+<h3>B. Các quan sát dẫn tới thiết kế</h3>
+<p><i>Lớp rất mất cân bằng.</i> Chỉ có 11 689 giao dịch gian lận (1.67%), tức khoảng 1 gian lận trên 59 giao dịch bình thường. Đoán mọi giao dịch là bình thường đã đúng 98.3%, nên accuracy không có ý nghĩa. Chúng tôi dùng ROC-AUC và chia fold stratified để mỗi fold giữ đúng tỷ lệ này.</p>
+<p><i>Quan hệ phi tuyến.</i> Tỷ lệ gian lận theo <span class="mono">amount_usd</span> tăng từ 1.45% ở khoảng 20–30 USD lên 3.93% ở khoảng 100–200 USD rồi giảm dần (Hình 1a). Hệ số tương quan Spearman của cột này với nhãn chỉ là 0.02, nhưng cột không vô dụng: quan hệ tăng rồi giảm bị triệt tiêu khi gộp thành một hệ số. Một model tuyến tính vì vậy cần được cho học đường cong (mục III-C).</p>
+<p><i>Risk flag có tỷ lệ gian lận cao nhưng cỡ mẫu nhỏ.</i> Khi <span class="mono">ip_country_mismatch</span> = True, tỷ lệ gian lận là 16.5%, gấp khoảng 10 lần mức chung; với <span class="mono">auth_method</span> = Biometric chỉ là 0.5% (Hình 1b). Các nhóm này nhỏ, ví dụ <span class="mono">is_ai_generated_scam_attempt</span> = True chỉ có 2 299 dòng. Hệ số tương quan Pearson và Spearman giữa phần lớn các cặp cột rất thấp.</p>
+
+<figure>
+<img src="hinh/h1_eda.png" alt="Tỷ lệ gian lận theo số tiền và theo nhóm rủi ro">
+<figcaption>Hình 1. Tỷ lệ gian lận trên toàn bộ tập train: (a) theo khoảng <span class="mono">amount_usd</span>; (b) theo một số nhóm, với cột boolean là các dòng có giá trị True. Đường đứt nét là tỷ lệ chung 1.67%.</figcaption>
+</figure>
+
+<p><i>Giá trị số lặp lại rất nhiều.</i> Cột <span class="mono">amount_usd</span> chỉ có 13 387 giá trị khác nhau trên gần 700 nghìn dòng; 94.8% số dòng có giá trị xuất hiện từ 20 lần trở lên, và 99.5% số dòng của tập test có giá trị đã gặp trong tập train (Bảng I). 9 cột số còn lại chỉ có từ 4 đến 950 giá trị khác nhau. Như vậy mỗi giá trị số có thể được xem như một nhóm đủ lớn để ước lượng tỷ lệ gian lận riêng. Đây là cơ sở cho bước target encoding cột số (mục III-C).</p>
+
+<div class="tbl">
+<div class="tcap">Bảng I<br>Mức lặp lại giá trị của 4 cột số có nhiều giá trị nhất</div>
+<table>
+<tr><th class="l">Cột</th><th class="r">Số giá trị khác nhau</th><th class="r">Dòng train có giá trị lặp ≥ 20 lần</th><th class="r">Dòng test có giá trị đã gặp ở train</th></tr>
+<tr><td class="mono">amount_usd</td><td class="r">13 387</td><td class="r">94.8%</td><td class="r">99.5%</td></tr>
+<tr><td class="mono">account_balance_usd</td><td class="r">43 317</td><td class="r">81.2%</td><td class="r">97.8%</td></tr>
+<tr><td class="mono">hours_since_last_txn</td><td class="r">3 633</td><td class="r">98.7%</td><td class="r">99.9%</td></tr>
+<tr><td class="mono">distance_from_home_km</td><td class="r">4 365</td><td class="r">98.9%</td><td class="r">100.0%</td></tr>
+</table>
+</div>
+
+<h2>III. Phương pháp</h2>
+<h3>A. Thước đo và giao thức đánh giá</h3>
+<p>ROC-AUC là xác suất model chấm một giao dịch gian lận chọn ngẫu nhiên cao hơn một giao dịch bình thường chọn ngẫu nhiên:</p>
+<div class="eq"><span class="f">AUC = P( s(x<sup>+</sup>) &gt; s(x<sup>−</sup>) ) + ½ P( s(x<sup>+</sup>) = s(x<sup>−</sup>) )</span><span class="n">(1)</span></div>
+<p class="noindent">trong đó <i>s</i> là điểm của model, <i>x<sup>+</sup></i> và <i>x<sup>−</sup></i> là một dòng gian lận và một dòng bình thường. AUC chỉ phụ thuộc thứ tự các điểm, không phụ thuộc ngưỡng phân loại, nên phù hợp với dữ liệu mất cân bằng.</p>
+<p>Mọi model dùng cùng một cách chia stratified 5-fold cross-validation (seed 42) trên tập train. Trong mỗi fold, 4/5 dữ liệu dùng để học (gọi là train fold) và 1/5 còn lại dùng để chấm (validation fold). Mỗi dòng được dự đoán bởi model chưa thấy dòng đó; ghép 5 phần dự đoán lại và tính một AUC chung, gọi là OOF AUC. Mọi bước học từ dữ liệu (standardization, spline, encoding) nằm trong <span class="mono">Pipeline</span> và chỉ được học trên train fold, nên nhãn của validation fold không lọt vào lúc huấn luyện.</p>
+<p>Chúng tôi không dùng một lần chia train/validation duy nhất, vì với cùng một Logistic baseline, AUC giữa 5 fold dao động từ 0.9363 đến 0.9466, lớn hơn nhiều so với phần lớn các cải tiến được thử. Dao động này chủ yếu do có fold khó, fold dễ, và mọi model chịu chung. Vì vậy chúng tôi so sánh hai phương án theo cặp trên cùng 5 fold, bằng hai tiêu chí: số fold mà phương án mới cho điểm cao hơn, và p-value của DeLong test [4] trên dự đoán OOF. Kết luận được chia ba mức:</p>
+<ul>
+<li><i>chắc</i>: p &lt; 0.001 và ít nhất 4/5 fold cùng chiều;</li>
+<li><i>yếu</i>: chưa đạt mức chắc nhưng thỏa ít nhất một trong hai điều kiện p &lt; 0.05 hoặc ít nhất 4/5 fold cùng chiều;</li>
+<li><i>không rõ</i>: p ≥ 0.05 và không quá 3/5 fold cùng chiều.</li>
+</ul>
+<p class="noindent">Ngưỡng 0.001 là quy ước bảo thủ của chúng tôi vì có khoảng 60 phép so sánh; ngưỡng này cùng bậc với mức hiệu chỉnh Bonferroni 0.05/60 ≈ 0.0008 nhưng không trùng hẳn. Với 700 nghìn dòng, DeLong test phát hiện được chênh lệch cỡ 0.0002, nên có ý nghĩa thống kê chưa chắc đã đáng kể về thực tế.</p>
+<p>Khi tìm hyperparameter, chúng tôi chạy vòng screening trên 30% dữ liệu với 3 fold cho nhanh, sau đó chạy lại cấu hình tốt nhất trên toàn bộ dữ liệu với 5 fold. Chỉ điểm 5 fold được dùng để kết luận.</p>
+
+<h3>B. Model</h3>
+<p>Chúng tôi dùng bốn model. Logistic Regression cộng có trọng số các feature sau standardization và one-hot; model đơn giản nhưng chỉ học được quan hệ tuyến tính với từng cột. Random Forest [5] lấy trung bình nhiều cây sâu học độc lập trên mẫu dòng và cột ngẫu nhiên. HistGradientBoosting (HGB) của scikit-learn [6] và XGBoost [7] là hai cài đặt của gradient boosting [8]: các cây nhỏ được học nối tiếp, cây sau sửa phần sai của các cây trước; số cây có thể được chọn bằng early stopping, tức dừng thêm cây khi điểm trên validation fold không còn tăng. Mỗi model có một cấu hình baseline với hyperparameter đơn giản (Bảng II); hyperparameter được tune bằng <span class="mono">RandomizedSearchCV</span>, 20–30 cấu hình mỗi lượt.</p>
+
+<h3>C. Biểu diễn dữ liệu</h3>
+<p><i>Feature thủ công (FE).</i> Bộ chung gồm 10 cột, dùng được cho mọi model: <span class="mono">log_amount</span>, <span class="mono">log_balance</span>, <span class="mono">log_distance</span>, <span class="mono">amount_to_balance</span>, <span class="mono">has_cvv_retry</span>, <span class="mono">hour_sin</span>, <span class="mono">hour_cos</span>, <span class="mono">n_risk_flags</span> (số risk flag đang bật), <span class="mono">no_auth</span> và <span class="mono">no_auth_x_cvv_retry</span>. Ngoài ra chúng tôi thử một bộ riêng cho Logistic (biến đổi từng cột, tỷ lệ và tích giữa các cột) và một bộ riêng cho HGB.</p>
+<p><i>Spline cho Logistic.</i> 8 cột số liên tục được biến đổi bằng B-spline degree 3 [9] (4 cột lệch phải được lấy log trước). 5 cột ít giá trị (<span class="mono">txn_count_last_24h</span>, <span class="mono">cvv_retry_count</span>, <span class="mono">time_of_day_hour</span>, <span class="mono">day_of_week</span>, <span class="mono">prior_disputes</span>) và các cột phân loại được one-hot. Nhờ đó Logistic học được một đường cong riêng cho từng cột, ví dụ quan hệ tăng rồi giảm ở Hình 1a.</p>
+<p><i>Target encoding.</i> Mỗi giá trị <i>v</i> của một cột được thay bằng tỷ lệ gian lận của nhóm dòng có giá trị đó, kéo về tỷ lệ chung <i>ȳ</i> khi nhóm nhỏ [10]:</p>
+<div class="eq"><span class="f">TE(v) = λ<sub>v</sub> ȳ<sub>v</sub> + (1 − λ<sub>v</sub>) ȳ,&nbsp;&nbsp; λ<sub>v</sub> = n<sub>v</sub> / (n<sub>v</sub> + m<sub>v</sub>)</span><span class="n">(2)</span></div>
+<p class="noindent">trong đó <i>n<sub>v</sub></i> là số dòng của nhóm, <i>ȳ<sub>v</sub></i> là tỷ lệ gian lận của nhóm, còn <i>m<sub>v</sub></i> được <span class="mono">TargetEncoder</span> (<span class="mono">smooth="auto"</span>) ước lượng tự động. Để một dòng không “thấy” nhãn của chính nó, giá trị encoding trên train fold được tính bằng cross-fitting: chia train fold thành 5 phần nhỏ, mỗi phần nhận giá trị tính từ 4 phần còn lại. Điểm khác biệt của bài là encoding cả các cột số, coi mỗi giá trị số (làm tròn 4 chữ số) là một nhóm, dựa trên Bảng I. Kết quả được đưa qua hàm logit trước khi vào model.</p>
+<p><i>Frequency encoding và feature pair.</i> Frequency encoding thay mỗi giá trị bằng log(1 + số lần nó xuất hiện trong train fold). Feature pair nối giá trị của hai cột thành một cột mới rồi target encoding, nhằm bắt các tổ hợp rủi ro. Có 15 feature pair, chủ yếu ghép một cột phân loại với một cột boolean hoặc cột số ít giá trị, ví dụ <span class="mono">merchant_category</span> × <span class="mono">auth_method</span> hay <span class="mono">customer_age</span> × <span class="mono">cvv_retry_count</span>.</p>
+<p>Model Logistic dùng trong bài nộp cuối (gọi là <i>Logistic v2</i>) gồm: spline 22 knots trên 13 cột số sau quantile transform (<span class="mono">QuantileTransformer</span>); frequency encoding 11 cột; target encoding 32 cột (5 cột phân loại, 15 feature pair, 12 cột số); one-hot 5 cột phân loại và 5 feature pair đầu; 9 cột FE (bộ chung trừ <span class="mono">amount_to_balance</span>); C = 0.25. Hai model cây có encoding (XGBoost và HGB) giữ nguyên giá trị gốc của các cột số và boolean, thêm 9 cột FE, frequency encoding 11 cột và target encoding 30 cột: giống Logistic v2 nhưng không encoding <span class="mono">velocity_score</span> và <span class="mono">merchant_risk_score</span>, để cây dùng trực tiếp giá trị gốc của hai cột liên tục có rank correlation với nhãn cao nhất. Cây không dùng spline, và chỉ one-hot 5 cột phân loại.</p>
+
+<h3>D. Xử lý mất cân bằng lớp</h3>
+<p>Chúng tôi không dùng resampling, vì AUC chỉ xét thứ tự nên không cần cân bằng lớp để thước đo có nghĩa. Tuy vậy class weight (tăng trọng số của lớp gian lận trong hàm mất mát) thay đổi cách model được học, nên vẫn có thể đổi thứ tự dự đoán. Vì vậy chúng tôi thử trực tiếp <span class="mono">class_weight="balanced"</span> (Logistic, HGB) và <span class="mono">scale_pos_weight</span> = 58.9 (XGBoost) thay vì suy luận (mục IV-G).</p>
+
+<h3>E. Ensemble</h3>
+<p>Model cuối trộn 5 model (Hình 2) bằng trung bình có trọng số trên thang log-odds:</p>
+<div class="eq"><span class="f">p̂ = σ( Σ<sub>k</sub> w<sub>k</sub> · logit(p<sub>k</sub>) ),&nbsp;&nbsp; w<sub>k</sub> ≥ 0,&nbsp; Σ<sub>k</sub> w<sub>k</sub> = 1</span><span class="n">(3)</span></div>
+<p class="noindent">trong đó <i>p<sub>k</sub></i> là xác suất của model thứ <i>k</i> và <i>σ</i> là hàm sigmoid. Xác suất được cắt vào khoảng [10<sup>−5</sup>, 1 − 10<sup>−5</sup>] trước khi lấy logit. Trọng số được chọn để AUC trên dự đoán OOF lớn nhất: lấy bộ tốt nhất trong 21 bộ khởi tạo (equal weight và 20 bộ ngẫu nhiên), rồi tối ưu tiếp bằng thuật toán Nelder-Mead. Trộn trên log-odds tương đương lấy trung bình nhân có trọng số của odds. Logistic và các model cây phân bố xác suất khác nhau, nhất là ở vùng gần 0, nơi phần lớn giao dịch nằm. Trên thang log-odds, các xác suất nhỏ như 0.001 và 0.01 cách nhau rõ, còn khi cộng trực tiếp xác suất thì chênh lệch này gần như mất. Dự đoán cho tập test làm theo hai bước: mỗi model thành phần lấy trung bình xác suất của 5 bản đã học ở 5 fold, sau đó 5 model được trộn bằng (3) với trọng số đã chọn.</p>
+
+<figure>
+<img src="hinh/h2_pipeline.png" alt="Sơ đồ hệ thống">
+<figcaption>Hình 2. Sơ đồ model cuối: biểu diễn dữ liệu, 5 model thành phần và bước trộn trên thang log-odds.</figcaption>
+</figure>
+
+<h2>IV. Kết quả thực nghiệm</h2>
+<h3>A. Model baseline</h3>
+<p>Bảng II là điểm của bốn model với hyperparameter đơn giản và feature gốc. XGBoost mạnh nhất ngay từ đầu, Random Forest yếu nhất. Ensemble bốn model baseline đạt 0.94675, chỉ nhỉnh hơn XGBoost đơn lẻ vì XGBoost nhận gần hết trọng số (0.875).</p>
+
+<div class="tbl">
+<div class="tcap">Bảng II<br>Model baseline (OOF AUC và std giữa 5 fold)</div>
+<table>
+<tr><th class="l">Model</th><th class="l">Hyperparameter chính</th><th class="r">OOF AUC</th><th class="r">Std</th></tr>
+<tr><td>XGBoost</td><td>600 cây, max_depth 4, lr 0.05</td><td class="r">0.94667</td><td class="r">0.0033</td></tr>
+<tr><td>Logistic</td><td>C = 1, standardization + one-hot</td><td class="r">0.94187</td><td class="r">0.0034</td></tr>
+<tr><td>HGB</td><td>200 vòng, 31 lá, lr 0.1</td><td class="r">0.94037</td><td class="r">0.0029</td></tr>
+<tr><td>Random Forest</td><td>100 cây, max_depth 14</td><td class="r">0.93294</td><td class="r">0.0040</td></tr>
+</table>
+</div>
+
+<h3>B. Tổng quan các bước cải tiến</h3>
+<p>Bảng III tổng hợp ba hướng cải tiến theo thứ tự thực hiện; Hình 3 tóm tắt tiến trình của từng model. Bộ 10 cột FE chung không cải thiện model nào. Tuning hyperparameter giúp rõ ở HGB (+0.0057) và Random Forest (+0.0017), gần như không giúp Logistic và XGBoost. Với Logistic, điểm chỉ tăng khi đổi cách biểu diễn: spline tăng 0.0035, chuyển sang cấu hình có encoding (Logistic v2) tăng thêm 0.0016. Cấu hình có encoding cũng tăng XGBoost và HGB thêm 0.0016 và 0.0022, ở cả 5 fold.</p>
+
+<div class="tbl">
+<div class="tcap">Bảng III<br>Chênh lệch OOF AUC theo từng bước (sau − trước)</div>
+<table>
+<tr><th class="l">Bước / model</th><th class="r">Trước</th><th class="r">Sau</th><th class="r">Chênh</th><th class="c">Fold tăng</th><th class="r">p</th></tr>
+<tr class="grp"><td colspan="6">Thêm 10 cột FE (bộ chung)</td></tr>
+<tr><td>Logistic</td><td class="r">0.94187</td><td class="r">0.94177</td><td class="r">−0.00010</td><td class="c">1/5</td><td class="r">0.029</td></tr>
+<tr><td>XGBoost</td><td class="r">0.94667</td><td class="r">0.94658</td><td class="r">−0.00009</td><td class="c">1/5</td><td class="r">0.47</td></tr>
+<tr><td>HGB</td><td class="r">0.94037</td><td class="r">0.94048</td><td class="r">+0.00011</td><td class="c">3/5</td><td class="r">0.78</td></tr>
+<tr><td>Random Forest</td><td class="r">0.93294</td><td class="r">0.92992</td><td class="r">−0.00303</td><td class="c">0/5</td><td class="r">&lt;0.001</td></tr>
+<tr class="grp"><td colspan="6">Tuning hyperparameter</td></tr>
+<tr><td>Logistic (chỉ C)</td><td class="r">0.94187</td><td class="r">0.94189</td><td class="r">+0.00002</td><td class="c">4/5</td><td class="r">0.51</td></tr>
+<tr><td>XGBoost</td><td class="r">0.94667</td><td class="r">0.94689</td><td class="r">+0.00021</td><td class="c">4/5</td><td class="r">0.11</td></tr>
+<tr><td>HGB</td><td class="r">0.94037</td><td class="r">0.94610</td><td class="r">+0.00573</td><td class="c">5/5</td><td class="r">&lt;0.001</td></tr>
+<tr><td>Random Forest</td><td class="r">0.93294</td><td class="r">0.93460</td><td class="r">+0.00166</td><td class="c">5/5</td><td class="r">&lt;0.001</td></tr>
+<tr class="grp"><td colspan="6">Spline</td></tr>
+<tr><td>Logistic</td><td class="r">0.94189</td><td class="r">0.94541</td><td class="r">+0.00352</td><td class="c">5/5</td><td class="r">&lt;0.001</td></tr>
+<tr class="grp"><td colspan="6">Encoding (target encoding, frequency encoding, feature pair)</td></tr>
+<tr><td>Logistic<sup>*</sup></td><td class="r">0.94541</td><td class="r">0.94701</td><td class="r">+0.00160</td><td class="c">5/5</td><td class="r">&lt;0.001</td></tr>
+<tr><td>XGBoost<sup>*</sup></td><td class="r">0.94689</td><td class="r">0.94845</td><td class="r">+0.00156</td><td class="c">5/5</td><td class="r">&lt;0.001</td></tr>
+<tr><td>HGB<sup>*</sup></td><td class="r">0.94610</td><td class="r">0.94827</td><td class="r">+0.00217</td><td class="c">5/5</td><td class="r">&lt;0.001</td></tr>
+</table>
+<div class="tnote"><sup>*</sup> Cấu hình có encoding đồng thời đổi một số bước tiền xử lý và hyperparameter (với Logistic: số knots spline, quantile transform, C và 9 cột FE), nên chênh lệch là hiệu quả của cả cấu hình mới. Đóng góp riêng của từng thành phần được đo ở Bảng VII.</div>
+</div>
+
+<figure>
+<img src="hinh/h3_tien_trien.png" alt="Tiến trình điểm theo model">
+<figcaption>Hình 3. OOF AUC của từng model qua các bước; số bên phải là điểm tốt nhất.</figcaption>
+</figure>
+
+<h3>C. Feature thủ công</h3>
+<p>Bộ 10 cột chung không giúp model nào (Bảng III); Random Forest còn kém đi ở cả bản baseline (−0.0030) lẫn bản đã tune (0.93460 xuống 0.93346). Một giải thích hợp lý nhưng chưa kiểm chứng: Random Forest chỉ xét ngẫu nhiên một phần cột ở mỗi lần tách, nên thêm cột trùng thông tin làm giảm cơ hội chọn trúng cột mạnh.</p>
+<p>Bộ cột riêng cho Logistic có tác dụng: 0.94187 lên 0.94333 (+0.0015, 5/5 fold, p &lt; 0.001). Khi screening từng nhóm cột, gần như toàn bộ mức tăng đến từ nhóm biến đổi từng cột (log, bình phương, sin/cos), tức là giúp Logistic học dạng phi tuyến của từng cột. Spline làm việc này tốt hơn (mục IV-E). Bộ riêng cho HGB cho thấy vì sao phải xác nhận bằng 5 fold: hai cột tăng 0.0007 khi screening nhưng không còn tăng khi chạy đầy đủ (0.94037 xuống 0.94010, p = 0.53).</p>
+
+<h3>D. Tuning hyperparameter cho model cây</h3>
+<p>Bảng IV so sánh hyperparameter trước và sau tuning. Điểm chung của cả ba model là cấu hình tốt nhất dùng cây nhỏ hơn hoặc lá lớn hơn, kèm nhiều cây hơn.</p>
+
+<div class="tbl">
+<div class="tcap">Bảng IV<br>Hyperparameter trước và sau tuning</div>
+<table>
+<tr><th class="l">Hyperparameter</th><th class="r">Baseline</th><th class="r">Tuned</th></tr>
+<tr class="grp"><td colspan="3">XGBoost (0.94667 → 0.94689)</td></tr>
+<tr><td class="mono">max_depth</td><td class="r">4</td><td class="r">2</td></tr>
+<tr><td class="mono">n_estimators</td><td class="r">600</td><td class="r">1386</td></tr>
+<tr><td class="mono">learning_rate</td><td class="r">0.05</td><td class="r">0.043</td></tr>
+<tr><td class="mono">subsample / colsample_bytree</td><td class="r">0.8 / 0.8</td><td class="r">0.88 / 0.51</td></tr>
+<tr><td class="mono">reg_lambda</td><td class="r">1</td><td class="r">7.52</td></tr>
+<tr class="grp"><td colspan="3">HGB (0.94037 → 0.94610)</td></tr>
+<tr><td class="mono">max_leaf_nodes</td><td class="r">31</td><td class="r">10</td></tr>
+<tr><td class="mono">max_iter / learning_rate</td><td class="r">200 / 0.1</td><td class="r">473 / 0.050</td></tr>
+<tr><td class="mono">min_samples_leaf</td><td class="r">20</td><td class="r">108</td></tr>
+<tr class="grp"><td colspan="3">Random Forest (0.93294 → 0.93460)</td></tr>
+<tr><td class="mono">n_estimators</td><td class="r">100</td><td class="r">328</td></tr>
+<tr><td class="mono">max_depth</td><td class="r">14</td><td class="r">None</td></tr>
+<tr><td class="mono">min_samples_leaf</td><td class="r">10</td><td class="r">97</td></tr>
+<tr><td class="mono">max_features</td><td class="r">sqrt</td><td class="r">0.18</td></tr>
+<tr><td class="mono">max_samples</td><td class="r">1.0</td><td class="r">0.79</td></tr>
+</table>
+</div>
+
+<p><i>XGBoost.</i> Lần tìm đầu chọn <span class="mono">max_depth</span> = 2, đúng ở biên dưới của vùng tìm; mở rộng xuống 1 thì được 0.94700, ngang bản 2 tầng. Cả hai chỉ hơn baseline rất ít (p = 0.046 và 0.11). Vì random search đổi nhiều hyperparameter cùng lúc, chúng tôi làm thêm một thí nghiệm có kiểm soát: giữ nguyên hyperparameter baseline, chỉ đổi <span class="mono">max_depth</span>, số cây chọn bằng early stopping (Hình 4). Cây 2 tầng tốt nhất (0.94747), hơn cây 1 tầng ở cả 5 fold; cây 4 và 6 tầng kém rõ (p &lt; 0.001). Cây 1 tầng (mỗi cây chỉ xét một cột) vẫn chỉ kém cây 2 tầng 0.0004. Điều này gợi ý phần lớn tín hiệu học được bằng một model cộng dồn theo từng cột; tương tác giữa các cột có tồn tại (cây 2 tầng hơn ở cả 5 fold) nhưng chỉ đóng góp nhỏ.</p>
+
+<figure>
+<img src="hinh/h4_do_sau.png" alt="Ảnh hưởng của độ sâu cây">
+<figcaption>Hình 4. OOF AUC của XGBoost khi chỉ thay đổi <span class="mono">max_depth</span>. Số cây được chọn trên chính validation fold nên điểm chỉ dùng để so các độ sâu với nhau.</figcaption>
+</figure>
+
+<p><i>HGB.</i> Cấu hình tốt nhất cũng dùng cây nhỏ (10 lá); bản 2 lá cho điểm ngang (0.94620), chúng tôi giữ 10 lá vì chạy nhanh hơn khoảng 4 lần. Sau tuning, khoảng cách giữa XGBoost và HGB giảm từ 0.0063 xuống 0.0008, nên so sánh hai thuật toán khi chưa tune dễ dẫn tới kết luận sai.</p>
+<p><i>Random Forest.</i> Tuning tăng điểm ở cả 5 fold nhưng Random Forest vẫn yếu nhất, kém Logistic spline 0.011. Giải thích hợp lý, chưa kiểm chứng: tín hiệu phần lớn có dạng cộng dồn nên boosting với cây nông phù hợp hơn nhiều cây sâu học độc lập.</p>
+
+<h3>E. Logistic: hyperparameter, feature thủ công hay spline</h3>
+<p>Với Logistic, chúng tôi so sánh ba cách trong cùng điều kiện (30 cấu hình mỗi cách, cùng mẫu screening): chỉ chỉnh C, thêm bộ cột riêng, và spline (tìm thêm số knots và degree). Chỉ chỉnh C tăng 0.00002; bộ cột riêng tăng 0.0014; spline (39 knots, degree 3, C = 1.54) tăng 0.0035, ở cả 5 fold, p &lt; 0.001. Như vậy với Logistic, cách biểu diễn dữ liệu quan trọng hơn hyperparameter. Số knots cần vừa phải: quá nhiều knots thì model học cả nhiễu. Nhiều cấu hình spline cho điểm rất gần nhau, nên 39 knots không phải giá trị tối ưu duy nhất. Class weight cho điểm thấp hơn ở cả ba cách.</p>
+
+<h3>F. Ensemble</h3>
+<p>Bảng V liệt kê các ensemble đã thử theo thứ tự. Trộn ba XGBoost khác độ sâu tăng nhẹ so với XGBoost đơn tốt nhất. Thêm Logistic spline hay HGB vào ba XGBoost này gần như không tăng: HGB còn nhận trọng số gần bằng 0. Chỉ khi thêm Logistic v2, điểm mới tăng rõ.</p>
+
+<div class="tbl">
+<div class="tcap">Bảng V<br>Các ensemble đã thử</div>
+<table>
+<tr><th class="l">Ensemble</th><th class="r">OOF AUC</th><th class="l">So với dòng tham chiếu</th></tr>
+<tr><td>4 model baseline</td><td class="r">0.94675</td><td>XGBoost nhận trọng số 0.875</td></tr>
+<tr><td>3 XGBoost (max_depth 4, 2, 1)</td><td class="r">0.94723</td><td>+0.00023 so với XGBoost tốt nhất, 5/5, p = 0.002</td></tr>
+<tr><td>3 XGBoost + Logistic spline</td><td class="r">0.94725</td><td>+0.00002 so với 3 XGBoost, 3/5, p = 0.20</td></tr>
+<tr><td>3 XGBoost + HGB 2 lá</td><td class="r">0.94723</td><td>HGB nhận trọng số gần 0 (0.00001)</td></tr>
+<tr><td>3 XGBoost + Logistic v2</td><td class="r">0.94803</td><td>+0.00079 so với 3 XGBoost, 5/5, p &lt; 0.001</td></tr>
+<tr class="best"><td>Bản cuối (5 model, Hình 2)</td><td class="r">0.94882</td><td>+0.00079 so với dòng trên, 5/5, p &lt; 0.001</td></tr>
+</table>
+</div>
+
+<p>Một model chỉ giúp ensemble khi vừa mạnh gần bằng, vừa sai ở những chỗ khác. Hình 5 ghép từng model với XGBoost 1 tầng bằng equal-weight blend. Logistic v2 có rank correlation thấp nhất trong các model mạnh (0.965) và cho mức tăng lớn nhất (+0.0009). HGB 2 lá tương quan 0.995, gần như một bản sao yếu hơn của XGBoost 1 tầng, nên làm điểm giảm. Random Forest khác biệt nhất (0.855) nhưng quá yếu, nên trộn vào làm điểm giảm mạnh.</p>
+
+<figure>
+<img src="hinh/h6_da_dang.png" alt="Độ khác biệt và mức tăng khi trộn">
+<figcaption>Hình 5. Ghép từng model với XGBoost 1 tầng (rank averaging, trọng số bằng nhau): trục hoành là rank correlation giữa hai model, trục tung là chênh AUC so với XGBoost 1 tầng đứng riêng.</figcaption>
+</figure>
+
+<p>Bảng VI là 5 model của bản cuối. Bỏ Logistic v2 làm điểm giảm ở cả 5 fold; bỏ XGBoost không encoding không làm thay đổi điểm, tức model này là thừa. Ba model còn lại mỗi cái chỉ đóng góp rất ít vì chúng thay thế được cho nhau.</p>
+
+<div class="tbl">
+<div class="tcap">Bảng VI<br>Các model trong ensemble cuối (OOF AUC 0.94882)</div>
+<table>
+<tr><th class="l">Model</th><th class="r">OOF AUC</th><th class="r">Trọng số</th><th class="r">Chênh khi bỏ</th><th class="c">Fold giảm</th><th class="r">p</th></tr>
+<tr><td>XGBoost max_depth 2, encoding</td><td class="r">0.94845</td><td class="r">0.37</td><td class="r">−0.00007</td><td class="c">3/5</td><td class="r">0.040</td></tr>
+<tr><td>HGB 4 lá, encoding</td><td class="r">0.94827</td><td class="r">0.24</td><td class="r">−0.00003</td><td class="c">4/5</td><td class="r">0.16</td></tr>
+<tr><td>Logistic v2</td><td class="r">0.94701</td><td class="r">0.19</td><td class="r">−0.00010</td><td class="c">5/5</td><td class="r">0.016</td></tr>
+<tr><td>HGB 5 lá, feature gốc</td><td class="r">0.94698</td><td class="r">0.18</td><td class="r">−0.00003</td><td class="c">4/5</td><td class="r">0.15</td></tr>
+<tr><td>XGBoost max_depth 2, feature gốc</td><td class="r">0.94712</td><td class="r">0.03</td><td class="r">−0.00000</td><td class="c">2/5</td><td class="r">0.94</td></tr>
+</table>
+<div class="tnote">Trọng số làm tròn 2 chữ số nên tổng hiển thị là 1.01; trước khi làm tròn, tổng bằng 1.</div>
+</div>
+
+<p>Trọng số được chọn trên chính dự đoán OOF nên điểm 0.94882 có thể hơi lạc quan. Để đo phần này, với mỗi fold chúng tôi chọn trọng số chỉ trên 4 fold còn lại rồi chấm fold đó: được 0.94879, chỉ thấp hơn 0.00003. Equal-weight blend cũng được 0.94871, và rank averaging thay vì log-odds cho điểm gần như bằng (0.94882). Các cách trộn này đều cao hơn model thành phần tốt nhất (0.94845), nên ensemble ít nhạy với cách chọn trọng số. Tuy vậy đây chưa phải nested cross-validation: dự đoán OOF của 4 fold dùng để chọn trọng số đến từ các model đã học cả dữ liệu của fold được chấm, nên mức 0.00003 chưa phản ánh hết độ lạc quan.</p>
+
+<h3>G. Kiểm chứng từng thành phần (ablation)</h3>
+<p>Các bước ở Bảng III được thêm theo cụm, nên chưa biết thành phần nào thực sự có ích. Chúng tôi chạy lại thí nghiệm ablation: mỗi lần bỏ hoặc thêm đúng một thành phần, giữ nguyên mọi thứ khác, chạy lại 5 fold (Bảng VII). Chênh âm nghĩa là thành phần bị bỏ có ích; chênh dương nghĩa là thành phần đó có hại.</p>
+
+<div class="tbl">
+<div class="tcap">Bảng VII<br>Bỏ hoặc thêm từng thành phần</div>
+<table>
+<tr><th class="l">Thay đổi</th><th class="r">Chênh</th><th class="c">Fold tăng</th><th class="r">p</th><th class="l">Kết luận về thành phần</th></tr>
+<tr class="grp"><td colspan="5">Logistic v2 (gốc 0.94701)</td></tr>
+<tr><td>Bỏ target encoding</td><td class="r">−0.00232</td><td class="c">0/5</td><td class="r">&lt;0.001</td><td>có ích (chắc)</td></tr>
+<tr><td>&nbsp;&nbsp;chỉ bỏ phần cột số</td><td class="r">−0.00127</td><td class="c">0/5</td><td class="r">&lt;0.001</td><td>có ích (chắc)</td></tr>
+<tr><td>&nbsp;&nbsp;chỉ bỏ phần cột phân loại</td><td class="r">+0.00002</td><td class="c">3/5</td><td class="r">0.61</td><td>không rõ</td></tr>
+<tr><td>Bỏ frequency encoding</td><td class="r">−0.00053</td><td class="c">1/5</td><td class="r">&lt;0.001</td><td>có ích (chắc)</td></tr>
+<tr><td>Bỏ 9 cột FE</td><td class="r">−0.00012</td><td class="c">2/5</td><td class="r">0.022</td><td>có ích (yếu)</td></tr>
+<tr><td>Bỏ 15 feature pair</td><td class="r">+0.00013</td><td class="c">4/5</td><td class="r">0.087</td><td>có hại (yếu)</td></tr>
+<tr class="grp"><td colspan="5">XGBoost max_depth 2, encoding (gốc 0.94845)</td></tr>
+<tr><td>Bỏ target encoding</td><td class="r">−0.00080</td><td class="c">0/5</td><td class="r">&lt;0.001</td><td>có ích (chắc)</td></tr>
+<tr><td>&nbsp;&nbsp;chỉ bỏ phần cột số</td><td class="r">−0.00077</td><td class="c">0/5</td><td class="r">&lt;0.001</td><td>có ích (chắc)</td></tr>
+<tr><td>&nbsp;&nbsp;chỉ bỏ phần cột phân loại</td><td class="r">+0.00007</td><td class="c">5/5</td><td class="r">0.30</td><td>có hại (yếu)</td></tr>
+<tr><td>Bỏ frequency encoding</td><td class="r">−0.00005</td><td class="c">2/5</td><td class="r">0.61</td><td>không rõ</td></tr>
+<tr><td>Bỏ 9 cột FE</td><td class="r">+0.00010</td><td class="c">5/5</td><td class="r">0.18</td><td>có hại (yếu)</td></tr>
+<tr><td>Bỏ 15 feature pair</td><td class="r">+0.00028</td><td class="c">4/5</td><td class="r">0.002</td><td>có hại (yếu)</td></tr>
+<tr><td>Thêm class weight</td><td class="r">−0.00046</td><td class="c">0/5</td><td class="r">&lt;0.001</td><td>có hại (chắc)</td></tr>
+<tr class="grp"><td colspan="5">HGB 4 lá, encoding (gốc 0.94827)</td></tr>
+<tr><td>Bỏ 9 cột FE</td><td class="r">+0.00001</td><td class="c">2/5</td><td class="r">0.89</td><td>không rõ</td></tr>
+<tr><td>Thêm class weight</td><td class="r">−0.00069</td><td class="c">0/5</td><td class="r">&lt;0.001</td><td>có hại (chắc)</td></tr>
+</table>
+</div>
+
+<p>Kết quả nhất quán ở cả hai model: target encoding là nguồn cải thiện chính, và phần có ích đến từ các <i>cột số</i>. Với XGBoost, chỉ bỏ phần cột số (−0.00077) đã mất gần bằng bỏ toàn bộ target encoding (−0.00080). Target encoding cột phân loại là thừa, vì các cột này đã được one-hot. Frequency encoding giúp Logistic nhưng không giúp XGBoost. Feature pair không giúp, thậm chí gây hại nhẹ cho XGBoost; 9 cột FE không giúp rõ.</p>
+<p>Chúng tôi cũng thử thay các model trong ensemble bằng bản đã bỏ thành phần rồi trộn lại. Bỏ 9 cột FE ở cả ba model dùng chúng: 0.94882 thành 0.94886 (4/5 fold, p = 0.33), coi như không đổi. Thay XGBoost bằng bản bỏ feature pair: 0.94893 (+0.00011, 4/5 fold, p = 0.008). Bài nộp được giữ nguyên; các thay đổi này để dành cho phiên bản sau.</p>
+<p><i>Class weight.</i> Thêm class weight làm AUC giảm ở cả XGBoost và HGB, ở cả 5 fold; với Logistic cũng không tốt hơn ở vòng screening. Lưu ý hyperparameter không được tune lại sau khi thêm class weight.</p>
+
+<h3>H. Kiểm tra leakage</h3>
+<p>Target encoding dùng nhãn, nên nếu cài đặt sai, nhãn của validation fold có thể lọt vào lúc huấn luyện và làm điểm cao giả. Để kiểm tra, chúng tôi xáo trộn ngẫu nhiên cột nhãn (label permutation) rồi chạy lại đúng quy trình của Logistic v2 và XGBoost có encoding, cùng 5 fold. Nếu có leakage, model vẫn đoán được nhãn đã xáo và OOF AUC sẽ cao hơn 0.5 rõ rệt. Kết quả là 0.497 và 0.499, đúng mức đoán ngẫu nhiên. Kiểm tra này chỉ phát hiện leakage bên trong quy trình cross-validation; nó không cho biết một cột có phải là thông tin chỉ biết sau giao dịch hay không (mục V).</p>
+
+<h3>I. Kết quả trên Kaggle</h3>
+<p>Kaggle chấm bài trên tập test, chia thành hai phần: điểm public hiện ngay khi nộp, điểm private chỉ công bố khi cuộc thi kết thúc và dùng để xếp hạng chính thức. Bảng VIII so sánh các bài đã nộp. Điểm public chênh với điểm CV dưới 0.001. Điểm private thấp hơn điểm CV từ 0.0024 đến 0.0032 ở mọi bài, nhưng thứ tự gần như giữ nguyên: bản cuối đứng đầu cả ba cột, và trên private chỉ có một cặp đổi chỗ (hai bài này chỉ chênh 0.0002 theo CV). Public chỉ tính trên một phần tập test, nên chúng tôi chọn model theo điểm CV; điểm Kaggle chỉ dùng để đối chiếu.</p>
+
+<div class="tbl">
+<div class="tcap">Bảng VIII<br>ROC-AUC của các bài nộp</div>
+<table>
+<tr><th class="l">Bài nộp</th><th class="r">CV (OOF)</th><th class="r">Public</th><th class="r">Private</th></tr>
+<tr class="best"><td>Ensemble 5 model (bản cuối)</td><td class="r">0.94882</td><td class="r">0.94904</td><td class="r">0.94561</td></tr>
+<tr><td>3 XGBoost + Logistic v2</td><td class="r">0.94803</td><td class="r">0.94784</td><td class="r">0.94510</td></tr>
+<tr><td>3 XGBoost</td><td class="r">0.94723</td><td class="r">0.94744</td><td class="r">0.94404</td></tr>
+<tr><td>Logistic v2</td><td class="r">0.94701</td><td class="r">0.94647</td><td class="r">0.94458</td></tr>
+<tr><td>4 model baseline</td><td class="r">0.94675</td><td class="r">0.94742</td><td class="r">0.94382</td></tr>
+</table>
+</div>
+
+<p>AUC không cho biết trực tiếp bắt được bao nhiêu vụ gian lận. Hình 6 vẽ đường ROC với trục false positive rate theo thang log, vùng có ý nghĩa thực tế. Nếu ngân hàng chỉ kiểm tra 1% giao dịch có điểm cao nhất (7 000 giao dịch, tính trên dự đoán OOF của tập train), model cuối bắt được 39.4% số vụ gian lận, và 65.7% cảnh báo là đúng; kiểm tra 5% thì bắt được 72.1%, với 24.1% cảnh báo đúng. Ở mức 1%, model cuối bắt được 4 601 vụ, nhiều hơn XGBoost baseline 103 vụ nhưng chỉ hơn XGBoost có encoding 7 vụ; ở mức 5%, XGBoost có encoding còn bắt nhiều hơn 11 vụ. Như vậy AUC tổng thể cao hơn không bảo đảm tốt hơn ở mọi mức cảnh báo; các chênh lệch này chưa được kiểm định thống kê.</p>
+
+<figure>
+<img src="hinh/h5_roc.png" alt="Đường ROC">
+<figcaption>Hình 6. Đường ROC (dự đoán OOF) của model cuối so với hai model baseline; trục hoành theo thang log.</figcaption>
+</figure>
+
+<h2>V. Thảo luận và hạn chế</h2>
+<p>Các kết quả chính có chung một cách giải thích. Phần lớn tín hiệu có dạng cộng dồn theo từng cột (mục IV-D), nên cây nông là đủ và cây sâu dễ học nhiễu. Trong từng cột, rủi ro thay đổi theo từng giá trị cụ thể, nên target encoding cột số cung cấp thông tin mà cả cây lẫn spline chưa nắm hết. Ngược lại, feature thủ công chỉ tính lại từ cột gốc nên không thêm thông tin; chúng chỉ giúp Logistic khi đóng vai trò biến đổi phi tuyến, việc spline làm tốt hơn. Feature pair nhằm bắt tương tác, nhưng tương tác chỉ đóng góp nhỏ nên chúng không giúp. Về ensemble, một model mạnh lên chưa chắc giúp ensemble; điều quyết định là vừa mạnh vừa khác biệt, như trường hợp Logistic v2.</p>
+<p>Bài làm còn các hạn chế sau:</p>
+<ul>
+<li>Dữ liệu là dữ liệu tổng hợp, giá trị số lặp lại nhiều. Chúng tôi chưa kiểm chứng vì sao một giá trị cụ thể lại mang thông tin riêng. Trên dữ liệu thật, số tiền ít lặp lại hơn, nên mức tăng từ target encoding cột số chưa chắc giữ được.</li>
+<li>Một số hyperparameter của Logistic v2 và các model cây có encoding được đặt tay sau khi đã thấy điểm CV, nên CV có thể hơi lạc quan. Phần lạc quan do chọn trọng số ensemble mới được ước lượng sơ bộ (mục IV-F); phần do chọn hyperparameter chưa đo được.</li>
+<li>DeLong test giả định các điểm đến từ một model cố định, trong khi dự đoán OOF được ghép từ 5 model học trên các phần dữ liệu chồng lấn, nên p-value chỉ là xấp xỉ và không thay thế được một tập kiểm tra độc lập. DeLong test cũng chưa xét dao động do seed khi huấn luyện. Với khoảng 60 phép so sánh, vài kết quả ở mức “yếu” có thể do ngẫu nhiên.</li>
+<li>Class weight được thử mà không tune lại hyperparameter; SMOTE và mạng nơ-ron chưa được thử.</li>
+<li>Chưa rõ <span class="mono">is_ai_generated_scam_attempt</span> có biết được tại thời điểm giao dịch hay không. Cột này không phải nhãn trá hình (tương quan Spearman với nhãn 0.06, đứng thứ 9 trong 19 cột số và boolean), nhưng chúng tôi chưa đo điểm khi bỏ cột này.</li>
+</ul>
+
+<h2>VI. Kết luận</h2>
+<p>Bài báo xây dựng model phát hiện giao dịch thẻ gian lận trên dữ liệu mất cân bằng (1.67% gian lận) với một giao thức đánh giá chung. Hiệu quả của từng hướng cải tiến phụ thuộc vào model: tuning hyperparameter giúp nhiều với HGB và Random Forest và cho thấy cây nông tốt hơn cây sâu; Logistic gần như không hưởng lợi từ hyperparameter mà từ cách biểu diễn dữ liệu (spline, encoding); bộ feature thủ công chung không giúp model nào. Model cuối trộn 5 model trên thang log-odds, đạt ROC-AUC 0.94882 khi CV và 0.94561 trên private leaderboard, cao nhất trong các bài chúng tôi đã nộp ở cả ba bảng điểm (CV, public và private). Ablation cho thấy target encoding cột số là nguồn cải thiện chính, còn feature pair và class weight không giúp. Mức lợi thêm của ensemble so với model đơn mạnh nhất còn nhỏ và phụ thuộc mức cảnh báo. Label permutation test không phát hiện dấu hiệu leakage trong hai pipeline được kiểm tra; việc các feature có sẵn tại thời điểm giao dịch hay không vẫn cần được xác minh trước khi dùng thực tế.</p>
+<p>Hướng tiếp theo: bỏ cùng lúc 9 cột FE, feature pair và XGBoost không encoding rồi đo lại; chọn số cây bằng early stopping trên phần dữ liệu tách riêng; đo độ ổn định theo seed; thử class weight kèm tune lại hyperparameter; và kiểm tra cách làm trên dữ liệu giao dịch thật.</p>
+
+<h2>Tài liệu tham khảo</h2>
+<div class="refs">
+<ol>
+<li>A. Dal Pozzolo, G. Boracchi, O. Caelen, C. Alippi, and G. Bontempi, “Credit card fraud detection: A realistic modeling and a novel learning strategy,” <i>IEEE Trans. Neural Netw. Learn. Syst.</i>, vol. 29, no. 8, pp. 3784–3797, 2018.</li>
+<li>Kaggle, “Playground Series – Season 6, Episode 11,” 2026. [Online]. Available: https://www.kaggle.com/competitions/playground-series-s6e11</li>
+<li>T. Fawcett, “An introduction to ROC analysis,” <i>Pattern Recognit. Lett.</i>, vol. 27, no. 8, pp. 861–874, 2006.</li>
+<li>E. R. DeLong, D. M. DeLong, and D. L. Clarke-Pearson, “Comparing the areas under two or more correlated receiver operating characteristic curves: A nonparametric approach,” <i>Biometrics</i>, vol. 44, no. 3, pp. 837–845, 1988.</li>
+<li>L. Breiman, “Random forests,” <i>Mach. Learn.</i>, vol. 45, no. 1, pp. 5–32, 2001.</li>
+<li>F. Pedregosa <i>et al.</i>, “Scikit-learn: Machine learning in Python,” <i>J. Mach. Learn. Res.</i>, vol. 12, pp. 2825–2830, 2011.</li>
+<li>T. Chen and C. Guestrin, “XGBoost: A scalable tree boosting system,” in <i>Proc. 22nd ACM SIGKDD Int. Conf. Knowl. Discov. Data Min.</i>, 2016, pp. 785–794.</li>
+<li>J. H. Friedman, “Greedy function approximation: A gradient boosting machine,” <i>Ann. Statist.</i>, vol. 29, no. 5, pp. 1189–1232, 2001.</li>
+<li>P. H. C. Eilers and B. D. Marx, “Flexible smoothing with B-splines and penalties,” <i>Statist. Sci.</i>, vol. 11, no. 2, pp. 89–121, 1996.</li>
+<li>D. Micci-Barreca, “A preprocessing scheme for high-cardinality categorical attributes in classification and prediction problems,” <i>ACM SIGKDD Explor. Newsl.</i>, vol. 3, no. 1, pp. 27–32, 2001.</li>
+</ol>
+</div>
+
+</div><!-- .body -->
+</div><!-- .sheet -->
+</body>
+</html>

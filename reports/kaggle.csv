@@ -1,0 +1,6 @@
+file,content,oof_auc,public,private
+ensemble_team_v2_logit,5 model (bản cuối),0.9488170549666376,0.94904,0.94561
+ensemble_xgb_logcv,3 XGBoost + Logistic v2,0.9480259142588477,0.94784,0.9451
+ensemble_xgb_d1d2,3 XGBoost,0.9472279115710042,0.94744,0.94404
+logistic_cv_a,Logistic v2,0.9470090855553066,0.94647,0.94458
+ensemble_baseline,4 model baseline,0.9467545055484036,0.94742,0.94382

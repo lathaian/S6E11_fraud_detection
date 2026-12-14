@@ -3,6 +3,7 @@
     python -m scripts.train --models all --config baseline
     python -m scripts.train --models all --config tuned --submit
     python -m scripts.train --models logistic --use-fe --tag _fe
+    python -m scripts.train --models xgboost --config tuned --no-fe --tag _nofe
     python -m scripts.train --models all --sample-frac 0.1 --tag _debug
 """
 
@@ -32,7 +33,9 @@ def main() -> None:
     parser.add_argument("--models", nargs="+", default=["all"],
                         help="all | logistic random_forest boosting xgboost")
     parser.add_argument("--config", choices=CONFIGS, default="baseline")
-    parser.add_argument("--use-fe", action="store_true", help="Bật FE cho mọi model được chọn.")
+    fe = parser.add_mutually_exclusive_group()
+    fe.add_argument("--use-fe", action="store_true", help="Bật FE cho mọi model được chọn.")
+    fe.add_argument("--no-fe", action="store_true", help="Tắt FE, kể cả khi config tự bật.")
     parser.add_argument("--encoding", nargs="+", choices=(*ENCODING_GROUPS, "none"),
                         help="Chọn nhóm encoding (ghi đè config); none = tắt.")
     parser.add_argument("--folds", type=int, default=5)
@@ -58,14 +61,14 @@ def main() -> None:
     runs, rows = {}, []
     for model_name in names:
         spec = get_model(model_name)
-        overrides = {"use_fe": True} if args.use_fe else {}
+        overrides = {"use_fe": True} if args.use_fe else {"use_fe": False} if args.no_fe else {}
         if args.encoding:
             overrides["encoding"] = () if args.encoding == ["none"] else tuple(args.encoding)
         pipeline = spec.build(args.config, **overrides)
         info = spec.describe(args.config)
         if args.encoding:
             info["params"]["encoding"] = list(overrides["encoding"])
-        info["use_fe"] = info["use_fe"] or args.use_fe
+        info["use_fe"] = (info["use_fe"] or args.use_fe) and not args.no_fe
         if args.config == "tuned" and not info["is_tuned"]:
             print(f"  ! {model_name}: TUNED_PARAMS rỗng, dùng baseline.")
         run_name = f"{model_name}_{args.config}{args.tag}"

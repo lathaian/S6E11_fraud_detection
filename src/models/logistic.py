@@ -27,7 +27,8 @@ BASELINE_PARAMS = dict(
     solver="lbfgs",
 )
 
-TUNED_PARAMS: dict[str, Any] = {}
+# C tìm bằng tune, không FE (run logistic_tuned_nofe).
+TUNED_PARAMS: dict[str, Any] = dict(C=0.0745934328572655)
 TUNED_USE_FE = False
 
 
